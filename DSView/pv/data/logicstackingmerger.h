@@ -39,6 +39,8 @@ public:
     void set_trigger(ds_device_handle handle, const ds_trigger_pos &trigger_pos);
     bool mark_end(ds_device_handle handle);
     bool complete() const;
+    // false while no analyzer has sent a sample, e.g. stopped before the trigger
+    bool has_samples() const;
 
     bool flush_to_snapshot(LogicSnapshot *snapshot,
                            GSList *visible_channels,

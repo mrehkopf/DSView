@@ -280,6 +280,16 @@ bool LogicStackingMerger::complete() const
     return true;
 }
 
+bool LogicStackingMerger::has_samples() const
+{
+    for (const SourceBuffer &source : _sources){
+        if (source_sample_count(source) > 0)
+            return true;
+    }
+
+    return false;
+}
+
 uint64_t LogicStackingMerger::master_trigger_pos() const
 {
     return master().have_trigger ? master().trigger_pos : 0;

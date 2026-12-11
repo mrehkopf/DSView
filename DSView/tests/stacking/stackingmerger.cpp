@@ -806,6 +806,15 @@ int main()
         check(!merger.complete(), "merge waits for the remaining secondary");
         merger.mark_end(kSecondary);
         check(merger.complete(), "merge completes once every analyzer ended");
+        // Stopped before the trigger: every analyzer ends without a sample
+        check(!merger.has_samples(), "a capture stopped before any data has no samples");
+
+        // Data from a secondary alone still counts, so the merge reports the missing master
+        LogicStackingMerger partial;
+        partial.reset(config, kSamples, kSamplerate, false);
+        std::vector<uint64_t> words(256, 0x5555555555555555ULL);
+        feed(partial, kSecondary + 1, words);
+        check(partial.has_samples(), "a secondary's data counts as samples");
 
         LogicStackingConfig duplicate = config;
         duplicate.secondaries[1].handle = kSecondary;
