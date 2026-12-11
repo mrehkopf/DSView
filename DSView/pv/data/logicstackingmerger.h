@@ -144,12 +144,22 @@ private:
     void refine_reference_model(const std::vector<ReferencePair> &pairs,
                                 int64_t span,
                                 ReferenceFit &model) const;
-    int64_t search_reference_offset(const std::vector<int64_t> master_edges[2],
-                                    const std::vector<int64_t> secondary_edges[2],
-                                    long double offset,
-                                    int64_t first,
-                                    int64_t last,
-                                    int64_t search) const;
+    std::vector<int64_t> search_reference_offsets(const std::vector<int64_t> master_edges[2],
+                                                  const std::vector<int64_t> secondary_edges[2],
+                                                  long double offset,
+                                                  int64_t first,
+                                                  int64_t last,
+                                                  int64_t search) const;
+    bool track_reference_timing(const std::vector<int64_t> master_edges[2],
+                                const std::vector<int64_t> secondary_edges[2],
+                                int64_t first_edge,
+                                int64_t last_edge,
+                                int64_t anchor,
+                                int64_t half_span,
+                                int64_t pair_window,
+                                long double offset,
+                                ReferenceFit &fit) const;
+    static bool better_reference_fit(const ReferenceFit &candidate, const ReferenceFit &best);
     bool fit_reference_timing(const SourceBuffer &secondary,
                               int64_t alignment_shift,
                               ReferenceFit &fit);
