@@ -58,6 +58,9 @@ private:
 public:
     static QColor GetColorByCursorOrder(int order);
 
+    // Black or white, whichever reads better on fill drawn over background.
+    static QColor GetTextColorOn(const QColor &fill, const QColor &background);
+
 public:
 	Ruler(View &parent);
 
@@ -108,6 +111,11 @@ private:
     void paint_cursor_labels(QPainter &p, unsigned int prefix, bool has_hoff, bool show_samples);
 
     int in_cursor_sel_rect(QPointF pos);
+
+    // The boxes of the cursor selection after the first: the numbered
+    // cursors, then, in the right-click (go to) selection, the search and
+    // trigger cursors that are shown.
+    int cursor_sel_count();
 
     // The cursor whose label is at pos, or NULL.
     Cursor* cursor_label_at(const QPoint &pos);

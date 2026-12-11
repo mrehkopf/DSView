@@ -548,6 +548,7 @@ void View::show_trig_cursor(bool show)
     _show_trig_cursor = show;
     _ruler->update();
     viewport_update();
+    marker_cursors_changed();
 }
 
 void View::show_search_cursor(bool show)
@@ -555,6 +556,7 @@ void View::show_search_cursor(bool show)
     _show_search_cursor = show;
     _ruler->update();
     viewport_update();
+    marker_cursors_changed();
 }
 
 void View::status_clear()
@@ -626,6 +628,7 @@ void View::set_trig_cursor_posistion(uint64_t trig_pos)
 
     _ruler->update();
     viewport_update();
+    marker_cursors_changed();
 }
 
 void View::set_trig_pos(int percent)
@@ -657,6 +660,8 @@ void View::set_search_pos(uint64_t search_pos, bool hit)
         _ruler->update();
         viewport_update();
     }
+
+    marker_cursors_changed();
 }
 
 void View::normalize_layout()
@@ -1549,6 +1554,32 @@ void View::set_cursor_middle(int index)
     set_scale_offset(_scale, (*i)->index() / (_session->cur_snap_samplerate() * _scale) - (width / 2));
 }
 
+void View::set_cursor_middle(Cursor *cursor)
+{
+    assert(cursor);
+
+    const uint64_t samplerate = _session->cur_snap_samplerate();
+    if (samplerate == 0)
+        return;
+
+    set_scale_offset(_scale, cursor->index() / (samplerate * _scale) - (get_view_width() / 2));
+}
+
+std::vector<MarkerCursor> View::marker_cursors()
+{
+    std::vector<MarkerCursor> markers;
+
+    if (!_device_agent->have_instance() || _device_agent->get_work_mode() != LOGIC)
+        return markers;
+
+    if (_show_search_cursor)
+        markers.push_back({_search_cursor, QChar('S')});
+    if (_show_trig_cursor)
+        markers.push_back({_trig_cursor, QChar('T')});
+
+    return markers;
+}
+
 void View::on_measure_updated()
 {
     _active_viewport = dynamic_cast<Viewport *>(sender());
@@ -2194,7 +2225,16 @@ void View::UpdateLanguage()
 
 void View::UpdateTheme()
 {
-
+    // Away from a match, the search cursor is in the theme's foreground
+    // colour.
+    if (!_search_hit) {
+        QColor fore(QWidget::palette().color(QWidget::foregroundRole()));
+        fore.setAlpha(View::BackAlpha);
+        _search_cursor->set_colour(fore);
+        _ruler->update();
+        viewport_update();
+        marker_cursors_changed();
+    }
 }
 
 void View::UpdateFont()

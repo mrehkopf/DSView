@@ -431,6 +431,7 @@ namespace pv
         connect(_view, SIGNAL(cursor_update()), _measure_widget, SLOT(cursor_update()));
         connect(_view, SIGNAL(cursor_moving()), _measure_widget, SLOT(cursor_moving()));
         connect(_view, SIGNAL(cursor_moved()), _measure_widget, SLOT(reCalc()));
+        connect(_view, SIGNAL(marker_cursors_changed()), _measure_widget, SLOT(marker_cursors_changed()));
         connect(_view, SIGNAL(prgRate(int)), this, SIGNAL(prgRate(int)));
         connect(_view, SIGNAL(auto_trig(int)), _dso_trigger_widget, SLOT(auto_trig(int)));
 

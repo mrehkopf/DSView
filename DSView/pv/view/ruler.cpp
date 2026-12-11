@@ -117,6 +117,22 @@ QColor Ruler::GetColorByCursorOrder(int order)
     return color;
 }
 
+QColor Ruler::GetTextColorOn(const QColor &fill, const QColor &background)
+{
+    // The colour seen: fill blended over the background by its alpha.
+    const double a = fill.alphaF();
+    auto channel = [a](double f, double b) {
+        const double c = f * a + b * (1 - a);
+        return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+    };
+    const double l = 0.2126 * channel(fill.redF(), background.redF())
+                   + 0.7152 * channel(fill.greenF(), background.greenF())
+                   + 0.0722 * channel(fill.blueF(), background.blueF());
+
+    // Whichever contrasts more (WCAG contrast ratio).
+    return (l + 0.05) / 0.05 > 1.05 / (l + 0.05) ? QColor(Qt::black) : QColor(Qt::white);
+}
+
 QString Ruler::format_freq(double period, unsigned int precision)
 {   
     if (period <= 0) {
@@ -426,8 +442,17 @@ void Ruler::mouseReleaseEvent(QMouseEvent *event)
             else {
                 int overCursor;
                 overCursor = in_cursor_sel_rect(event->pos());
-                if (overCursor > 0) {
+                const int numbered = _view.get_cursorList().size();
+
+                if (overCursor > 0 && overCursor <= numbered) {
                     _view.set_cursor_middle(overCursor - 1);
+                }
+                else if (overCursor > numbered) {
+                    // The search or trigger cursor, after the numbered ones.
+                    auto markers = _view.marker_cursors();
+                    const unsigned int m = overCursor - numbered - 1;
+                    if (m < markers.size())
+                        _view.set_cursor_middle(markers[m].cursor);
                 }
 
                 _cursor_go_visible = false;
@@ -889,6 +914,36 @@ void Ruler::draw_cursor_sel(QPainter &p)
             index++;
         }
     }
+
+    // To go to: the search and trigger cursors, in their colours.
+    if (_cursor_go_visible) {
+        int index = cursor_list.size() + 1;
+        const QColor background = palette().color(backgroundRole());
+
+        for (auto &m : _view.marker_cursors()) {
+            const QRectF cursorRect = get_cursor_sel_rect(index);
+            p.setPen(QPen(Qt::black, 1, Qt::DotLine));
+            p.drawLine(cursorRect.left(), cursorRect.top() + 3,
+                       cursorRect.left(), cursorRect.bottom() - 3);
+            p.setPen(QPen(Qt::NoPen));
+
+            const QColor fill = (in_cursor_sel_rect(pos) == index)
+                                    ? View::Orange : m.cursor->get_color();
+            p.setBrush(fill);
+            p.drawRect(cursorRect);
+            p.setPen(GetTextColorOn(fill, background));
+            p.drawText(cursorRect, Qt::AlignCenter | Qt::AlignVCenter, QString(m.label));
+            index++;
+        }
+    }
+}
+
+int Ruler::cursor_sel_count()
+{
+    int count = _view.get_cursorList().size();
+    if (_cursor_go_visible)
+        count += _view.marker_cursors().size();
+    return count;
 }
 
 int Ruler::in_cursor_sel_rect(QPointF pos)
@@ -896,9 +951,9 @@ int Ruler::in_cursor_sel_rect(QPointF pos)
     if (_cursor_sel_x == -1)
         return -1;
 
-    auto &cursor_list = _view.get_cursorList();
+    const int count = cursor_sel_count();
 
-    for (unsigned int i = 0; i < cursor_list.size() + 1; i++) {
+    for (int i = 0; i < count + 1; i++) {
         const QRectF cursorRect = get_cursor_sel_rect(i);
         if (cursorRect.contains(pos))
             return i;

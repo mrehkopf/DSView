@@ -175,7 +175,11 @@ void Cursor::paint_fix_label(QPainter &p, const QRect &rect,
     bool visible;
 
     (void)prefix;
-    const QString text = show_samples
+    // A box with a time (S) shows it from the trigger, as on the ruler. A box
+    // without one (T) keeps the width it always had, that of the time from
+    // the capture start.
+    const QString text = has_hoff ? label_text(show_samples)
+        : show_samples
         ? Ruler::format_samples(_index)
         : Ruler::format_real_time(_index, _view.session().cur_snap_samplerate());
 
