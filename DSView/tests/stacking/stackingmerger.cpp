@@ -61,12 +61,13 @@ void check(bool success, const std::string &description)
     }
 }
 
-enum SignalKind { Clock, RandomBits, RandomGaps, Pulses, SinglePulse, Constant };
+enum SignalKind { Clock, RandomBits, RandomGaps, Pulses, SinglePulse, Constant, LoopThenBits };
 
 struct Signal
 {
     SignalKind kind;
     double period;
+    double loop_period = 400;     // LoopThenBits only
 };
 
 struct Secondary
@@ -153,6 +154,24 @@ std::vector<long double> make_edges(const Signal &signal, long double t0, long d
         break;
     case Constant:
         break;
+    case LoopThenBits: {
+        // A program loop repeating every `loop_period` samples until sample
+        // 120000, like a CPU waiting after reset, then random bits with `period`
+        const long double loop_end = 120000;
+        const long double step = signal.loop_period / 2;
+        long double t = t0 + uniform(rng) * step;
+        for (; t < std::min(t1, loop_end); t += step)
+            edges.push_back(t);
+        int level = (int)(edges.size() % 2);
+        for (t = std::max(t, loop_end); t < t1; t += signal.period) {
+            const int bit = uniform(rng) < 0.5 ? 1 : 0;
+            if (bit != level) {
+                edges.push_back(t);
+                level = bit;
+            }
+        }
+        break;
+    }
     }
 
     return edges;
@@ -586,6 +605,30 @@ int main()
     later.more[0].latency = 180;
     check_aligned(later);
 
+    // With the trigger at the very start, the edges near it are a loop that
+    // fits at several offsets; a 250 MHz capture of a game console starting
+    // up was 59 samples off and fit almost as well 516 samples away
+    Scenario early("early trigger on a looping reference");
+    early.reference = {LoopThenBits, 40};
+    early.trigger_fraction = 0.0001;
+    early.latency = 59;
+    check_aligned(early);
+
+    // A fast clock lines up at dozens of offsets within the search range, all
+    // equally well; only the one nearest to the trigger alignment is right
+    Scenario fast_clock("fast clock reference");
+    fast_clock.reference = {Clock, 37.3};
+    fast_clock.latency = 4;
+    check_aligned(fast_clock);
+
+    // A faster loop puts a wrong offset (+41) nearer to the trigger alignment
+    // than the right one; only following each over the capture tells them apart
+    Scenario early_fast("early trigger on a fast loop");
+    early_fast.reference = {LoopThenBits, 40, 100};
+    early_fast.trigger_fraction = 0.0001;
+    early_fast.latency = 59;
+    check_aligned(early_fast);
+
     {
         // Without drift correction the reference only aligns the trigger point;
         // 30 ppm still adds up to 0.3 samples 10000 samples away
@@ -763,6 +806,15 @@ int main()
         check(!merger.complete(), "merge waits for the remaining secondary");
         merger.mark_end(kSecondary);
         check(merger.complete(), "merge completes once every analyzer ended");
+        // Stopped before the trigger: every analyzer ends without a sample
+        check(!merger.has_samples(), "a capture stopped before any data has no samples");
+
+        // Data from a secondary alone still counts, so the merge reports the missing master
+        LogicStackingMerger partial;
+        partial.reset(config, kSamples, kSamplerate, false);
+        std::vector<uint64_t> words(256, 0x5555555555555555ULL);
+        feed(partial, kSecondary + 1, words);
+        check(partial.has_samples(), "a secondary's data counts as samples");
 
         LogicStackingConfig duplicate = config;
         duplicate.secondaries[1].handle = kSecondary;

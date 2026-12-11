@@ -1714,7 +1714,13 @@ namespace pv
 
         bool ok = packet_status == SR_PKT_OK;
 
-        if (ok && _logic_stacking_merger){
+        // Stopped before any analyzer sent data: end empty, like a single analyzer,
+        // rather than merge a full-length capture of zeros with coverage warnings
+        const bool has_data = _logic_stacking_merger && _logic_stacking_merger->has_samples();
+        if (ok && !has_data)
+            dsv_info("Stacking capture ended without data.");
+
+        if (ok && has_data){
             ok = _logic_stacking_merger->flush_to_snapshot(
                     _capture_data->get_logic(),
                     _device_agent.get_channels(),
@@ -1724,7 +1730,7 @@ namespace pv
                 _callback->delay_prop_msg(_logic_stacking_merger->warning());
         }
 
-        if (ok){
+        if (ok && has_data){
             if (!_is_triged){
                 _is_triged = true;
                 _trig_time = QDateTime::currentDateTime();

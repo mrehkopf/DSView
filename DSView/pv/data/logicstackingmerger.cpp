@@ -70,6 +70,8 @@ const double kSyncSearchSeconds = 2e-6;
 const int64_t kMaxSyncSearchSamples = 1 << 16;
 // Bins on either side of a histogram peak that still count towards it
 const int64_t kSearchPeakRadius = 2;
+// Offsets near the trigger tracked over the capture when none clearly wins
+const size_t kMaxReferenceCandidates = 4;
 
 template <typename T>
 T median_in_place(std::vector<T> &values)
@@ -276,6 +278,16 @@ bool LogicStackingMerger::complete() const
     }
 
     return true;
+}
+
+bool LogicStackingMerger::has_samples() const
+{
+    for (const SourceBuffer &source : _sources){
+        if (source_sample_count(source) > 0)
+            return true;
+    }
+
+    return false;
 }
 
 uint64_t LogicStackingMerger::master_trigger_pos() const
@@ -728,20 +740,22 @@ void LogicStackingMerger::refine_reference_model(const std::vector<ReferencePair
     model.offset = median_in_place(offsets);
 }
 
-// Correction to the trigger alignment, in secondary samples, at which the most
+// Corrections to the trigger alignment, in secondary samples, at which the most
 // reference edges in [first, last] coincide with the secondary's, searched within
-// +-search. Returns 0 unless one offset clearly wins: a periodic reference, such
-// as a clock, fits equally well at every period, and then the trigger alignment
-// stands.
-int64_t LogicStackingMerger::search_reference_offset(const std::vector<int64_t> master_edges[2],
-                                                     const std::vector<int64_t> secondary_edges[2],
-                                                     long double offset,
-                                                     int64_t first,
-                                                     int64_t last,
-                                                     int64_t search) const
+// +-search. One offset if it clearly wins; otherwise every offset that fits about
+// as well, nearest to the trigger alignment first, for fit_reference_timing() to
+// try. A reference that repeats within the search range, such as a clock or a
+// program loop, fits at several offsets. None if the edges don't line up.
+std::vector<int64_t> LogicStackingMerger::search_reference_offsets(const std::vector<int64_t> master_edges[2],
+                                                                   const std::vector<int64_t> secondary_edges[2],
+                                                                   long double offset,
+                                                                   int64_t first,
+                                                                   int64_t last,
+                                                                   int64_t search) const
 {
+    std::vector<int64_t> corrections;
     if (search <= 0)
-        return 0;
+        return corrections;
 
     std::vector<int> histogram((size_t)(2 * search + 1), 0);
     size_t master_count = 0;
@@ -761,7 +775,7 @@ int64_t LogicStackingMerger::search_reference_offset(const std::vector<int64_t> 
     }
 
     if (master_count < kMinSlopePairs)
-        return 0;
+        return corrections;
 
     // Quantization on both analyzers spreads a match over neighbouring bins
     const int64_t bins = (int64_t)histogram.size();
@@ -772,41 +786,92 @@ int64_t LogicStackingMerger::search_reference_offset(const std::vector<int64_t> 
             smoothed[(size_t)bin] += histogram[(size_t)k];
     }
 
-    // The best offset, nearest to the trigger alignment among equals
-    int64_t best = search;
-    for (int64_t bin = 0; bin < bins; bin++){
-        if (smoothed[(size_t)bin] > smoothed[(size_t)best] ||
-            (smoothed[(size_t)bin] == smoothed[(size_t)best] &&
-             std::llabs(bin - search) < std::llabs(best - search)))
-            best = bin;
+    // Peaks by count, the nearest to the trigger alignment among equals
+    std::vector<int64_t> order((size_t)bins);
+    for (int64_t bin = 0; bin < bins; bin++)
+        order[(size_t)bin] = bin;
+    std::stable_sort(order.begin(), order.end(), [&](int64_t a, int64_t b){
+        if (smoothed[(size_t)a] != smoothed[(size_t)b])
+            return smoothed[(size_t)a] > smoothed[(size_t)b];
+        return std::llabs(a - search) < std::llabs(b - search);
+    });
+
+    if (order.empty() || smoothed[(size_t)order.front()] <= 0)
+        return corrections;
+
+    // Most edges must line up at the best offset
+    const int matches = smoothed[(size_t)order.front()];
+    if ((size_t)matches < kMinSlopePairs || (size_t)matches * 2 < master_count)
+        return corrections;
+
+    // Every separate offset with at least half the matches. A clear winner has
+    // no other; a reference repeating within the search range, such as a fast
+    // clock, can have dozens, which differ by a few edges at most.
+    std::vector<int64_t> peaks;
+    for (int64_t bin : order){
+        if (smoothed[(size_t)bin] * 2 < matches)
+            break;
+        bool separate = true;
+        for (int64_t peak : peaks)
+            separate = separate && std::llabs(bin - peak) > 3 * kSearchPeakRadius;
+        if (separate)
+            peaks.push_back(bin);
     }
 
-    int runner_up = 0;
-    for (int64_t bin = 0; bin < bins; bin++){
-        if (std::llabs(bin - best) > 3 * kSearchPeakRadius)
-            runner_up = std::max(runner_up, smoothed[(size_t)bin]);
+    for (int64_t bin : peaks){
+        int64_t peak = bin;
+        for (int64_t k = std::max<int64_t>(0, bin - kSearchPeakRadius);
+             k <= std::min<int64_t>(bins - 1, bin + kSearchPeakRadius); k++){
+            if (histogram[(size_t)k] > histogram[(size_t)peak])
+                peak = k;
+        }
+        corrections.push_back(peak - search);
     }
 
-    // Most edges must line up there, at least twice as many as anywhere else
-    const int matches = smoothed[(size_t)best];
-    if ((size_t)matches < kMinSlopePairs ||
-        (size_t)matches * 2 < master_count ||
-        matches < 2 * runner_up)
-        return 0;
-
-    int64_t peak = best;
-    for (int64_t k = std::max<int64_t>(0, best - kSearchPeakRadius);
-         k <= std::min<int64_t>(bins - 1, best + kSearchPeakRadius); k++){
-        if (histogram[(size_t)k] > histogram[(size_t)peak])
-            peak = k;
-    }
-
-    return peak - search;
+    // The ones nearest to the trigger alignment are tried
+    std::stable_sort(corrections.begin(), corrections.end(), [](int64_t a, int64_t b){
+        return std::llabs(a) < std::llabs(b);
+    });
+    if (corrections.size() > kMaxReferenceCandidates)
+        corrections.resize(kMaxReferenceCandidates);
+    return corrections;
 }
 
 // Pair reference edges outwards from the trigger anchor, widening the span step by
 // step and predicting edge positions with the model fitted so far. The drift may
 // add up to many edge periods over the capture without breaking the pairing.
+bool LogicStackingMerger::track_reference_timing(const std::vector<int64_t> master_edges[2],
+                                                 const std::vector<int64_t> secondary_edges[2],
+                                                 int64_t first_edge,
+                                                 int64_t last_edge,
+                                                 int64_t anchor,
+                                                 int64_t half_span,
+                                                 int64_t pair_window,
+                                                 long double offset,
+                                                 ReferenceFit &fit) const
+{
+    ReferenceFit model;
+    model.offset = offset;
+    std::vector<ReferencePair> pairs;
+
+    for (;;){
+        const int64_t first = anchor - half_span;
+        const int64_t last = anchor + half_span;
+        pairs.clear();
+        pair_reference_edges(master_edges, secondary_edges, model, first, last, pair_window, pairs);
+
+        if (first <= first_edge && last >= last_edge)
+            break;
+
+        refine_reference_model(pairs,
+                               std::min(last, last_edge) - std::max(first, first_edge),
+                               model);
+        half_span *= 2;
+    }
+
+    return fit_reference_pairs(pairs, fit);
+}
+
 bool LogicStackingMerger::fit_reference_timing(const SourceBuffer &secondary,
                                                int64_t alignment_shift,
                                                ReferenceFit &fit)
@@ -834,36 +899,60 @@ bool LogicStackingMerger::fit_reference_timing(const SourceBuffer &secondary,
 
     // Start where even the largest accepted drift stays within half the pair window
     const int64_t anchor = reference_anchor(secondary);
-    int64_t half_span = std::max<int64_t>(pair_window,
+    const int64_t half_span = std::max<int64_t>(pair_window,
         (int64_t)((long double)pair_window * 1000000.0L / (2.0L * kMaxDriftPpm)));
-
-    ReferenceFit model;
-    model.offset = (long double)alignment_shift;
 
     // Start where the reference edges near the trigger line up; the trigger
     // alignment can be off by more than the pair window on a dense reference
     const int64_t search = std::min<int64_t>(kMaxSyncSearchSamples,
         std::max<int64_t>(pair_window, (int64_t)llround(kSyncSearchSeconds * (double)_samplerate)));
-    model.offset -= (long double)search_reference_offset(reference.edges, secondary_edges, model.offset,
-                                                         anchor - half_span, anchor + half_span, search);
-    std::vector<ReferencePair> pairs;
+    std::vector<int64_t> corrections = search_reference_offsets(reference.edges, secondary_edges,
+                                                                (long double)alignment_shift,
+                                                                anchor - half_span, anchor + half_span,
+                                                                search);
+    if (corrections.empty())
+        corrections.push_back(0);
 
-    for (;;){
-        const int64_t first = anchor - half_span;
-        const int64_t last = anchor + half_span;
-        pairs.clear();
-        pair_reference_edges(reference.edges, secondary_edges, model, first, last, pair_window, pairs);
+    // Where several offsets fit near the trigger, the one whose timing holds
+    // over the whole capture wins: following a wrong one, the pairs stop
+    // lining up once the reference stops repeating
+    const size_t master_count = reference.edges[0].size() + reference.edges[1].size();
+    bool found = false;
+    for (int64_t correction : corrections){
+        ReferenceFit candidate;
+        if (!track_reference_timing(reference.edges, secondary_edges,
+                                    reference.first_edge, reference.last_edge,
+                                    anchor, half_span, pair_window,
+                                    (long double)(alignment_shift - correction), candidate))
+            continue;
 
-        if (first <= reference.first_edge && last >= reference.last_edge)
+        if (!found || better_reference_fit(candidate, fit)){
+            fit = candidate;
+            found = true;
+        }
+
+        // A consistent fit with nearly every edge can't be beaten, so a clock
+        // costs one pass
+        if (fit.median_residual <= kMaxMedianResidual &&
+            1.05L * (long double)fit.inlier_count > (long double)master_count)
             break;
-
-        refine_reference_model(pairs,
-                               std::min(last, reference.last_edge) - std::max(first, reference.first_edge),
-                               model);
-        half_span *= 2;
     }
 
-    return fit_reference_pairs(pairs, fit);
+    return found;
+}
+
+// A consistent fit beats an inconsistent one, then clearly more inliers win.
+// Near ties keep the earlier candidate, which is nearer to the trigger alignment.
+bool LogicStackingMerger::better_reference_fit(const ReferenceFit &candidate, const ReferenceFit &best)
+{
+    const bool candidate_consistent = candidate.median_residual <= kMaxMedianResidual;
+    const bool best_consistent = best.median_residual <= kMaxMedianResidual;
+    if (candidate_consistent != best_consistent)
+        return candidate_consistent;
+    if (!candidate_consistent)
+        return candidate.median_residual < best.median_residual;
+
+    return (long double)candidate.inlier_count > 1.05L * (long double)best.inlier_count;
 }
 
 // Constant secondary offset: the fitted reference timing at the trigger anchor,

@@ -275,11 +275,14 @@ problem with one secondary's reference input only affects that analyzer.
 The sync trigger lines the captures up only to within the delay between the
 master's trigger-out and the secondary's trigger, which can be a few hundred
 nanoseconds. Near the trigger, DSView therefore looks for the offset within
-about 2 µs at which most reference edges line up. A reference that repeats
-within that distance, such as a clock, lines up equally well at several
-offsets; then the trigger alignment is kept, and the reference only corrects
-offsets below about a quarter of its typical edge spacing. From there, edges are
-paired outwards over the whole capture, following the drift as it builds up.
+about 2 µs at which most reference edges line up. Where the reference repeats
+within that distance, such as a program loop right after an early trigger,
+several offsets line up about equally well. DSView then follows each of them
+over the whole capture and keeps the one that goes on lining up. A reference
+that repeats all through the capture, such as a clock, fits at every one of
+them; then the offset nearest to the trigger alignment is kept. From there,
+edges are paired outwards over the whole capture, following the drift as it
+builds up.
 
 After each capture the status messages report how far each secondary was
 corrected from the trigger alignment, and the drift that was applied. A correction is skipped, and a message explains why,
