@@ -74,6 +74,14 @@ class Trace;
 class Viewport;
 class LissajousFigure;
 
+// A cursor with a letter instead of a number: the search cursor (S) or the
+// trigger cursor (T).
+struct MarkerCursor
+{
+    Cursor  *cursor;
+    QChar   label;
+};
+
 //created by MainWindow
 class View : public QScrollArea, public IUiWindow
 {
@@ -307,6 +315,16 @@ public:
     void clear_cursors();
     void set_cursor_middle(int index);
 
+    // Scrolls cursor to the middle of the view, keeping the zoom.
+    void set_cursor_middle(Cursor *cursor);
+
+    /**
+     * Logic mode: the search and trigger cursors that are shown, in that
+     * order. The ruler's right-click selection and the measure dock offer
+     * them after the numbered cursors, to jump to.
+     */
+    std::vector<MarkerCursor> marker_cursors();
+
     inline Cursor* get_trig_cursor(){
         return _trig_cursor;
     }
@@ -443,6 +461,9 @@ signals:
     void xcursor_update();
     void cursor_moving();
     void cursor_moved();
+    // The search or trigger cursor was shown, hidden or moved. Also sent
+    // from the collect thread (frame_began).
+    void marker_cursors_changed();
     void measure_updated();
     void prgRate(int progress);
     void resize();
