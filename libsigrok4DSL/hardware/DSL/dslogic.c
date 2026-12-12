@@ -70,8 +70,8 @@ static struct sr_list_item channel_mode_list[CHANNEL_MODE_LIST_LEN];
 
 static const struct lang_text_map_item lang_text_map[] = 
 {
-	{SR_CONF_OPERATION_MODE, LO_OP_BUFFER, "Buffer Mode", "Buffer模式"},
-	{SR_CONF_OPERATION_MODE, LO_OP_STREAM, "Stream Mode", "Stream模式"},
+	{SR_CONF_OPERATION_MODE, LO_OP_BUFFER, "Buffer Mode", "Buffer 模式"},
+	{SR_CONF_OPERATION_MODE, LO_OP_STREAM, "Stream Mode", "Stream 模式"},
 	{SR_CONF_OPERATION_MODE, LO_OP_INTEST, "Internal Test", "内部测试"},
     {SR_CONF_OPERATION_MODE, LO_OP_EXTEST, "External Test", "外部测试"},
     {SR_CONF_OPERATION_MODE, LO_OP_LPTEST, "DRAM Loopback Test", "内存回环测试"},
@@ -83,45 +83,45 @@ static const struct lang_text_map_item lang_text_map[] =
     {SR_CONF_THRESHOLD, SR_TH_5V0, "5.0V Level", NULL},
 
     {SR_CONF_FILTER, SR_FILTER_NONE, "None", "无"},
-    {SR_CONF_FILTER, SR_FILTER_1T, "1 Sample Clock", "1个采样周期"},
+    {SR_CONF_FILTER, SR_FILTER_1T, "1 Sample Clock", "1 个采样周期"},
 };
 
 static const struct sr_list_item channel_mode_cn_map[] = {
-    {DSL_STREAM20x16, "使用16个通道(最大采样率 20MHz)"},
-    {DSL_STREAM25x12, "使用12个通道(最大采样率 25MHz)"},
-    {DSL_STREAM50x6, "使用6个通道(最大采样率 50MHz)"},
-    {DSL_STREAM100x3, "使用3个通道(最大采样率 100MHz)"},
-    {DSL_STREAM20x16_3DN2, "使用16个通道(最大采样率 20MHz)"},     
-    {DSL_STREAM25x12_3DN2, "使用12个通道(最大采样率 25MHz)"},
-    {DSL_STREAM50x6_3DN2, "使用6个通道(最大采样率 50MHz)"},
-    {DSL_STREAM100x3_3DN2,"使用3个通道(最大采样率 100MHz)"},
-    {DSL_STREAM10x32_32_3DN2, "使用32个通道(最大采样率 10MHz)"},
-    {DSL_STREAM20x16_32_3DN2, "使用16个通道(最大采样率 20MHz)"},
-    {DSL_STREAM25x12_32_3DN2, "使用12个通道(最大采样率 25MHz)"},
-    {DSL_STREAM50x6_32_3DN2, "使用6个通道(最大采样率 50MHz)"},
-    {DSL_STREAM100x3_32_3DN2, "使用3个通道(最大采样率 100MHz)"},
-    {DSL_STREAM50x32, "使用32个通道(最大采样率 50MHz)"},
-    {DSL_STREAM100x30, "使用30个通道(最大采样率 100MHz)"},
-    {DSL_STREAM250x12, "使用12个通道(最大采样率 250MHz)"},
-    {DSL_STREAM125x16_16, "使用16个通道(最大采样率 125MHz)"},
-    {DSL_STREAM250x12_16, "使用12个通道(最大采样率 250MHz)"},     
-    {DSL_STREAM500x6, "使用6个通道(最大采样率 500MHz)"},
-    {DSL_STREAM1000x3, "使用3个通道(最大采样率 1GHz)"},
+    {DSL_STREAM20x16, "使用 16 个通道（最大采样率 20 MHz）"},
+    {DSL_STREAM25x12, "使用 12 个通道（最大采样率 25 MHz）"},
+    {DSL_STREAM50x6, "使用 6 个通道（最大采样率 50 MHz）"},
+    {DSL_STREAM100x3, "使用 3 个通道（最大采样率 100 MHz）"},
+    {DSL_STREAM20x16_3DN2, "使用 16 个通道（最大采样率 20 MHz）"},
+    {DSL_STREAM25x12_3DN2, "使用 12 个通道（最大采样率 25 MHz）"},
+    {DSL_STREAM50x6_3DN2, "使用 6 个通道（最大采样率 50 MHz）"},
+    {DSL_STREAM100x3_3DN2,"使用 3 个通道（最大采样率 100 MHz）"},
+    {DSL_STREAM10x32_32_3DN2, "使用 32 个通道（最大采样率 10 MHz）"},
+    {DSL_STREAM20x16_32_3DN2, "使用 16 个通道（最大采样率 20 MHz）"},
+    {DSL_STREAM25x12_32_3DN2, "使用 12 个通道（最大采样率 25 MHz）"},
+    {DSL_STREAM50x6_32_3DN2, "使用 6 个通道（最大采样率 50 MHz）"},
+    {DSL_STREAM100x3_32_3DN2, "使用 3 个通道（最大采样率 100 MHz）"},
+    {DSL_STREAM50x32, "使用 32 个通道（最大采样率 50 MHz）"},
+    {DSL_STREAM100x30, "使用 30 个通道（最大采样率 100 MHz）"},
+    {DSL_STREAM250x12, "使用 12 个通道（最大采样率 250 MHz）"},
+    {DSL_STREAM125x16_16, "使用 16 个通道（最大采样率 125 MHz）"},
+    {DSL_STREAM250x12_16, "使用 12 个通道（最大采样率 250 MHz）"},
+    {DSL_STREAM500x6, "使用 6 个通道（最大采样率 500 MHz）"},
+    {DSL_STREAM1000x3, "使用 3 个通道（最大采样率 1 GHz）"},
     // LA Buffer
-    {DSL_BUFFER100x16, "使用通道 0~15 (最大采样率 100MHz)"},
-    {DSL_BUFFER200x8, "使用通道 0~7 (最大采样率 200MHz)"},
-    {DSL_BUFFER400x4, "使用通道 0~3 (最大采样率 400MHz)"},
-    {DSL_BUFFER250x32, "使用通道 0~31 (最大采样率 250MHz)"},
-    {DSL_BUFFER500x16, "使用通道 0~15 (最大采样率 500MHz)"},
-    {DSL_BUFFER1000x8, "使用通道 0~7 (最大采样率 1GHz)"},
+    {DSL_BUFFER100x16, "使用通道 0~15（最大采样率 100 MHz）"},
+    {DSL_BUFFER200x8, "使用通道 0~7（最大采样率 200 MHz）"},
+    {DSL_BUFFER400x4, "使用通道 0~3（最大采样率 400 MHz）"},
+    {DSL_BUFFER250x32, "使用通道 0~31（最大采样率 250 MHz）"},
+    {DSL_BUFFER500x16, "使用通道 0~15（最大采样率 500 MHz）"},
+    {DSL_BUFFER1000x8, "使用通道 0~7（最大采样率 1 GHz）"},
 
     // DAQ
-    {DSL_ANALOG10x2, "使用通道 0~1 (最大采样率 10MHz)"},
-    {DSL_ANALOG10x2_500, "使用通道 0~1 (最大采样率 10MHz)"},
+    {DSL_ANALOG10x2, "使用通道 0~1（最大采样率 10 MHz）"},
+    {DSL_ANALOG10x2_500, "使用通道 0~1（最大采样率 10 MHz）"},
 
     // OSC
-    {DSL_DSO200x2, "使用通道 0~1 (最大采样率 200MHz)"},     
-    {DSL_DSO1000x2, "使用通道 0~1 (最大采样率 1GHz)"}
+    {DSL_DSO200x2, "使用通道 0~1（最大采样率 200 MHz）"},
+    {DSL_DSO1000x2, "使用通道 0~1（最大采样率 1 GHz）"}
 };
 
 static const int32_t hwoptions[] = {
