@@ -2790,6 +2790,8 @@ namespace pv
                 // the channel-divider option (see View::get_signal_margin()).
                 _view->signals_changed(NULL);
                 _view->viewport_update();
+                // The cursor positions follow "Count time from".
+                _measure_widget->reCalc();
                 break;
             }
             case DSV_MSG_FONT_OPTIONS_CHANGED:

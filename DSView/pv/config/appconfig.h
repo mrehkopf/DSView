@@ -92,6 +92,7 @@ struct AppOptions
     int   toolbarIconSize; // in px, 0 = the style's default
     float traceHeightFactor;
     QString rulerTimeUnits;
+    bool rulerTimeFromStart; // logic: times count from the capture start, not the trigger
     bool antialias;
     int minDecoderFontWidthPercent;
     int maxDecoderFontWidthPercent;

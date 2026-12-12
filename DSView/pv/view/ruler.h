@@ -64,13 +64,16 @@ public:
 public:
 	Ruler(View &parent);
 
+    // With sign, a positive value gets a '+': an offset, such as a time
+    // from the trigger. Without, a position from the capture start.
     static QString format_time(double t, int prefix,
-        unsigned precision = pricision);
+        unsigned precision = pricision, bool sign = true);
     static QString format_freq(double period, unsigned int precision = pricision);
     QString format_time(double t);
-    static QString format_real_time(int64_t delta_index, uint64_t sample_rate);
+    static QString format_real_time(int64_t delta_index, uint64_t sample_rate,
+                                    bool sign = true);
     static QString format_real_freq(int64_t delta_index, uint64_t sample_rate);
-    static QString format_samples(int64_t delta_index);
+    static QString format_samples(int64_t delta_index, bool sign = true);
 
     TimeMarker* get_grabbed_cursor();
     void set_grabbed_cursor(TimeMarker* grabbed_marker);

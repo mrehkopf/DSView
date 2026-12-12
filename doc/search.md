@@ -25,7 +25,7 @@ waveforms.
 | Column | Shows |
 | --- | --- |
 | # | The match number, in time order |
-| Time | Where the match starts, from the start of the capture |
+| Time | Where the match starts, as the ruler counts: from the trigger, or from the start of the capture with **Count time from: Capture start** in the display options |
 | Duration | How long a state lasted (only when searching for a state) |
 | Δ n | For condition n: the time from the match to the nearest occurrence of its event (negative: before) |
 | Count n | For condition n with a count: how many occurrences its window holds |

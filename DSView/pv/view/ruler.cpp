@@ -163,7 +163,7 @@ QString Ruler::format_freq(double period, unsigned int precision)
 }
 
 QString Ruler::format_time(double t, int prefix,
-    unsigned int precision)
+    unsigned int precision, bool sign)
 { 
     const double multiplier = pow(10.0, -prefix * 3 - FirstSIPrefixPower + 6.0);
 
@@ -185,7 +185,7 @@ QString Ruler::format_time(double t, int prefix,
     // trigger is often a hair below zero after the floating point steps.
     if (fabs(v) < 0.5 * pow(10.0, -(int)precision))
         v = 0.0;
-    if(v >= 0) {
+    if(v >= 0 && sign) {
         *(b++) = '+';
     }
     sprintf(format, "%%.%df", (int)precision);   
@@ -199,7 +199,7 @@ QString Ruler::format_time(double t)
     return format_time(t, _cur_prefix);
 }
 
-QString Ruler::format_real_time(int64_t delta_index, uint64_t sample_rate)
+QString Ruler::format_real_time(int64_t delta_index, uint64_t sample_rate, bool sign)
 {
     double v1 = (double)std::pow(10, 12) / (double)sample_rate;
     double delta_time_double = v1 * delta_index;
@@ -220,7 +220,8 @@ QString Ruler::format_real_time(int64_t delta_index, uint64_t sample_rate)
         zero++;
     }
 
-    return format_time(delta_time / std::pow(10.0, 12-zero), prefix/3+1, prefix/3*3 > zero ? prefix/3*3 - zero : 0);
+    return format_time(delta_time / std::pow(10.0, 12-zero), prefix/3+1,
+                       prefix/3*3 > zero ? prefix/3*3 - zero : 0, sign);
 }
 
 QString Ruler::format_real_freq(int64_t delta_index, uint64_t sample_rate)
@@ -229,10 +230,10 @@ QString Ruler::format_real_freq(int64_t delta_index, uint64_t sample_rate)
     return format_freq(delta_period);
 }
 
-QString Ruler::format_samples(int64_t delta_index) {
+QString Ruler::format_samples(int64_t delta_index, bool sign) {
     char buffer[50];
     char *b = buffer;
-    if(delta_index > 0) {
+    if(delta_index > 0 && sign) {
         *(b++) = '+';
     }
     sprintf(b, "%ld", delta_index);
@@ -555,10 +556,14 @@ void Ruler::draw_logic_tick_mark(QPainter &p)
     _cur_prefix = prefix;
     assert(prefix < countof(SIPrefixes));
 
-    /* calculate time/samples relative to trigger point */
-    uint64_t trigger_pos = _view.session().get_trigger_pos();
+    /* calculate time/samples relative to the time origin: the trigger, or
+       the capture start (View::time_origin()) */
+    uint64_t trigger_pos = _view.time_origin();
     double trigger_time = (double)trigger_pos / (double)samplerate;
     double time_prep = (double)offset * scale - ((double)trigger_pos / (double)samplerate);
+    // Positions from the capture start have no sign. The labels between two
+    // major ticks, counted from the last one, keep theirs.
+    const bool sign = _view.time_from_trigger();
 //    uint64_t samples_prep = (double)offset * scale * (double)samplerate - trigger_pos;
 
     /* Previously, here the bounding box width of the actual printed time was
@@ -627,8 +632,8 @@ void Ruler::draw_logic_tick_mark(QPainter &p)
             // Draw a major tick
             p.drawText(x, 2 * ValueMargin, 0, text_height,
                 AlignCenter | AlignTop | TextDontClip,
-                isShowSamples ? format_samples(round(t * (double)samplerate))
-                              : format_time(t, prefix));
+                isShowSamples ? format_samples(round(t * (double)samplerate), sign)
+                              : format_time(t, prefix, pricision, sign));
             p.drawLine(QPoint(x, major_tick_y1),
                 QPoint(x, tick_y2));
         }
@@ -638,8 +643,8 @@ void Ruler::draw_logic_tick_mark(QPainter &p)
             if (minor_tick_period / scale > 2 * typical_width)
                 p.drawText(x, 2 * ValueMargin, 0, text_height,
                     AlignCenter | AlignTop | TextDontClip,
-                    isShowSamples ? format_samples(round(t * (double)samplerate))
-                                  : format_time(t, prefix));
+                    isShowSamples ? format_samples(round(t * (double)samplerate), sign)
+                                  : format_time(t, prefix, pricision, sign));
             //else if ((tick_period / scale > width() / 4) && (minor_tick_period / scale > inc_text_width))
             else if (minor_tick_period / scale > 1.1 * inc_text_width ||
                      tick_period / scale > _view.get_view_width())

@@ -2466,8 +2466,9 @@ void Viewport::paintMeasure(QPainter &p, QColor fore, QColor back)
                 MRow r;
                 r.name = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TIME), "Time");
                 r.val = _view.get_ruler()->format_real_time(
-                    hover_sample_index - _view.session().get_trigger_pos(),
-                    _view.session().cur_snap_samplerate());
+                    (int64_t)hover_sample_index - (int64_t)_view.time_origin(),
+                    _view.session().cur_snap_samplerate(),
+                    _view.time_from_trigger());
                 r.colour = fore;
                 rows.insert(rows.begin(), r);
             }

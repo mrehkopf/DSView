@@ -164,11 +164,12 @@ QString TimeBar::time_text(double t, double total)
 {
     SigSession &session = _view.session();
     const uint64_t rate = session.cur_snap_samplerate();
-    const int64_t trigger = (int64_t)session.get_trigger_pos();
+    const int64_t trigger = (int64_t)_view.time_origin();
+    const bool sign = _view.time_from_trigger();
 
-    // Counted from the trigger, as the ruler counts.
+    // Counted from the trigger or the capture start, as the ruler counts.
     if (AppConfig::Instance().appOptions.rulerTimeUnits == RULER_UNIT_SAMPLES)
-        return Ruler::format_samples((int64_t)llround(t * rate) - trigger);
+        return Ruler::format_samples((int64_t)llround(t * rate) - trigger, sign);
 
     // The unit follows the capture length; the decimals, the time one pixel
     // of the bar stands for.
@@ -178,7 +179,7 @@ QString TimeBar::time_text(double t, double total)
     const double resolution = total / track_rect().width() / unit;
     const int precision = max(0, min(6, (int)ceil(-log10(resolution))));
 
-    return Ruler::format_time(t - trigger * 1.0 / rate, prefix, precision);
+    return Ruler::format_time(t - trigger * 1.0 / rate, prefix, precision, sign);
 }
 
 void TimeBar::update_hover(int x)
