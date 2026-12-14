@@ -130,6 +130,20 @@ bool fit_affine(const std::vector<std::pair<int64_t, int64_t> > &pairs,
     return true;
 }
 
+// One analyzer's part of the reference fit log line
+QString reference_log_part(const QString &label, int channel, uint64_t samples,
+                           bool have_trigger, uint64_t trigger_pos,
+                           size_t rising, size_t falling)
+{
+    return QString("%1-D%2 %3 samples, trigger %4, %5 rising/%6 falling edges")
+        .arg(label)
+        .arg(channel)
+        .arg((qulonglong)samples)
+        .arg(have_trigger ? QString::number((qulonglong)trigger_pos) : QString("none"))
+        .arg((qulonglong)rising)
+        .arg((qulonglong)falling);
+}
+
 }
 
 void LogicStackingMerger::SourceBuffer::reset(ds_device_handle h, int analyzer_index)
@@ -957,9 +971,27 @@ bool LogicStackingMerger::fit_reference_timing(const SourceBuffer &secondary,
                             use_falling_edges() ? &secondary_edges[1] : NULL,
                             NULL);
 
+    // How the fit went, logged so that a capture left unaligned can be told
+    // apart: a reference without edges, analyzers too far apart for the
+    // search, or edges that don't follow one timing
+    const SourceBuffer &master_source = master();
+    QString log = QString("Stacking reference fit for %1: ").arg(secondary.label());
+    log += reference_log_part(master_source.label(), _config.master_reference_channel,
+                              source_sample_count(master_source),
+                              master_source.have_trigger, master_source.trigger_pos,
+                              reference.edges[0].size(), reference.edges[1].size());
+    log += "; ";
+    log += reference_log_part(secondary.label(), secondary.reference_channel,
+                              source_sample_count(secondary),
+                              secondary.have_trigger, secondary.trigger_pos,
+                              secondary_edges[0].size(), secondary_edges[1].size());
+
     if (reference.edges[0].size() + reference.edges[1].size() < 2 ||
-        secondary_edges[0].size() + secondary_edges[1].size() < 2)
+        secondary_edges[0].size() + secondary_edges[1].size() < 2){
+        log += "; too few edges";
+        dsv_info("%s", log.toLocal8Bit().constData());
         return false;
+    }
 
     const int64_t pair_window = reference.pair_window;
 
@@ -979,8 +1011,17 @@ bool LogicStackingMerger::fit_reference_timing(const SourceBuffer &secondary,
                                                                 (long double)alignment_shift,
                                                                 search_first, search_last,
                                                                 search);
-    if (corrections.empty())
+    log += QString("; pair window %1, anchor %2, trigger alignment %3, offsets searched within +-%4 at [%5, %6]")
+               .arg((qlonglong)pair_window)
+               .arg((qlonglong)anchor)
+               .arg((qlonglong)alignment_shift)
+               .arg((qlonglong)search)
+               .arg((qlonglong)search_first)
+               .arg((qlonglong)search_last);
+    if (corrections.empty()){
+        log += ", none found";
         corrections.push_back(0);
+    }
 
     // Where several offsets fit near the trigger, the one whose timing holds
     // over the whole capture wins: following a wrong one, the pairs stop
@@ -992,8 +1033,16 @@ bool LogicStackingMerger::fit_reference_timing(const SourceBuffer &secondary,
         if (!track_reference_timing(reference.edges, secondary_edges,
                                     reference.first_edge, reference.last_edge,
                                     anchor, half_span, pair_window,
-                                    (long double)(alignment_shift - correction), candidate))
+                                    (long double)(alignment_shift - correction), candidate)){
+            log += QString("; offset %1: too few pairs").arg((qlonglong)(alignment_shift - correction));
             continue;
+        }
+
+        log += QString("; offset %1: %2 inliers, median residual %3, %4 ppm")
+                   .arg((qlonglong)(alignment_shift - correction))
+                   .arg((qulonglong)candidate.inlier_count)
+                   .arg(candidate.median_residual, 0, 'f', 1)
+                   .arg((double)((candidate.scale - 1.0L) * 1000000.0L), 0, 'f', 3);
 
         if (!found || better_reference_fit(candidate, fit)){
             fit = candidate;
@@ -1007,6 +1056,7 @@ bool LogicStackingMerger::fit_reference_timing(const SourceBuffer &secondary,
             break;
     }
 
+    dsv_info("%s", log.toLocal8Bit().constData());
     return found;
 }
 
