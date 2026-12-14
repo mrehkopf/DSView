@@ -72,6 +72,9 @@ const int64_t kMaxSyncSearchSamples = 1 << 16;
 const int64_t kSearchPeakRadius = 2;
 // Offsets near the trigger tracked over the capture when none clearly wins
 const size_t kMaxReferenceCandidates = 4;
+// Master edges the offset search uses at least, taken nearest to the trigger
+// where the reference is quiet around it
+const size_t kMinSearchEdges = 32;
 
 template <typename T>
 T median_in_place(std::vector<T> &values)
@@ -492,7 +495,8 @@ void LogicStackingMerger::collect_reference_edges(const SourceBuffer &source,
 
     bool previous = bit_at(source, physical_index, 0);
     const uint64_t blocks = (samples + 63) / 64;
-    int64_t last_edge = -1;
+    // [0] rising, [1] falling
+    int64_t last_edge[2] = {-1, -1};
 
     for (uint64_t block = 0; block < blocks; block++){
         const uint64_t word = read_word(source, physical_index, block);
@@ -505,13 +509,16 @@ void LogicStackingMerger::collect_reference_edges(const SourceBuffer &source,
         while (changed != 0){
             const unsigned int bit = (unsigned int)__builtin_ctzll(changed);
             const uint64_t sample = block * 64 + bit;
-            if (sample < samples){
-                std::vector<int64_t> *edges = ((word >> bit) & 1) ? rising : falling;
-                if (edges != NULL)
-                    edges->push_back((int64_t)sample);
-                if (gaps != NULL && last_edge >= 0)
-                    gaps->push_back((int64_t)sample - last_edge);
-                last_edge = (int64_t)sample;
+            const int polarity = ((word >> bit) & 1) ? 0 : 1;
+            std::vector<int64_t> *edges = polarity == 0 ? rising : falling;
+            if (sample < samples && edges != NULL){
+                edges->push_back((int64_t)sample);
+                // Edges only pair with edges of the same polarity, so the gaps
+                // that matter are those between edges of one collected polarity;
+                // a narrow pulse would otherwise set the gap to its width
+                if (gaps != NULL && last_edge[polarity] >= 0)
+                    gaps->push_back((int64_t)sample - last_edge[polarity]);
+                last_edge[polarity] = (int64_t)sample;
             }
             changed &= changed - 1;
         }
@@ -837,6 +844,65 @@ std::vector<int64_t> LogicStackingMerger::search_reference_offsets(const std::ve
     return corrections;
 }
 
+// Widen [first, last] to the kMinSearchEdges master edges nearest to the anchor
+// when it holds fewer than kMinSlopePairs, too few for the offset search, as
+// where the reference is quiet around the trigger. The nearest edges keep the
+// drift between them small.
+void LogicStackingMerger::widen_reference_search(const std::vector<int64_t> master_edges[2],
+                                                 int64_t anchor,
+                                                 int64_t &first,
+                                                 int64_t &last) const
+{
+    size_t count = 0;
+    for (int polarity = 0; polarity < 2; polarity++){
+        const std::vector<int64_t> &edges = master_edges[polarity];
+        count += std::upper_bound(edges.begin(), edges.end(), last) -
+                 std::lower_bound(edges.begin(), edges.end(), first);
+    }
+    if (count >= kMinSlopePairs)
+        return;
+
+    // Per polarity, the next edge before and the next at or after the anchor
+    std::vector<int64_t>::const_iterator before[2];
+    std::vector<int64_t>::const_iterator after[2];
+    for (int polarity = 0; polarity < 2; polarity++){
+        const std::vector<int64_t> &edges = master_edges[polarity];
+        after[polarity] = std::lower_bound(edges.begin(), edges.end(), anchor);
+        before[polarity] = after[polarity];
+    }
+
+    for (size_t taken = 0; taken < kMinSearchEdges; taken++){
+        int best_polarity = -1;
+        bool best_before = false;
+        int64_t best_distance = std::numeric_limits<int64_t>::max();
+        for (int polarity = 0; polarity < 2; polarity++){
+            const std::vector<int64_t> &edges = master_edges[polarity];
+            if (before[polarity] != edges.begin() && anchor - *(before[polarity] - 1) < best_distance){
+                best_distance = anchor - *(before[polarity] - 1);
+                best_polarity = polarity;
+                best_before = true;
+            }
+            if (after[polarity] != edges.end() && *after[polarity] - anchor < best_distance){
+                best_distance = *after[polarity] - anchor;
+                best_polarity = polarity;
+                best_before = false;
+            }
+        }
+
+        if (best_polarity < 0)
+            break;
+
+        if (best_before){
+            --before[best_polarity];
+            first = std::min(first, *before[best_polarity]);
+        }
+        else{
+            last = std::max(last, *after[best_polarity]);
+            ++after[best_polarity];
+        }
+    }
+}
+
 // Pair reference edges outwards from the trigger anchor, widening the span step by
 // step and predicting edge positions with the model fitted so far. The drift may
 // add up to many edge periods over the capture without breaking the pairing.
@@ -906,9 +972,12 @@ bool LogicStackingMerger::fit_reference_timing(const SourceBuffer &secondary,
     // alignment can be off by more than the pair window on a dense reference
     const int64_t search = std::min<int64_t>(kMaxSyncSearchSamples,
         std::max<int64_t>(pair_window, (int64_t)llround(kSyncSearchSeconds * (double)_samplerate)));
+    int64_t search_first = anchor - half_span;
+    int64_t search_last = anchor + half_span;
+    widen_reference_search(reference.edges, anchor, search_first, search_last);
     std::vector<int64_t> corrections = search_reference_offsets(reference.edges, secondary_edges,
                                                                 (long double)alignment_shift,
-                                                                anchor - half_span, anchor + half_span,
+                                                                search_first, search_last,
                                                                 search);
     if (corrections.empty())
         corrections.push_back(0);
