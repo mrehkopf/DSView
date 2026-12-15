@@ -68,6 +68,8 @@ struct Signal
     SignalKind kind;
     double period;
     double loop_period = 400;     // LoopThenBits only
+    double width = 1000;          // Pulses only: pulse width in samples
+    double quiet = 0;             // no edges before this sample
 };
 
 struct Secondary
@@ -141,10 +143,10 @@ std::vector<long double> make_edges(const Signal &signal, long double t0, long d
             edges.push_back(t);
         break;
     case Pulses:
-        // 1000-sample pulses, like a pulse-per-second signal
+        // `width`-sample pulses, like a pulse-per-second signal
         for (long double t = signal.period / 3; t < t1; t += signal.period) {
             edges.push_back(t);
-            edges.push_back(t + 1000);
+            edges.push_back(t + signal.width);
         }
         break;
     case SinglePulse:
@@ -172,6 +174,13 @@ std::vector<long double> make_edges(const Signal &signal, long double t0, long d
         }
         break;
     }
+    }
+
+    // An even number of edges goes, so the level after the quiet stretch is kept
+    if (signal.quiet > 0) {
+        size_t quiet_edges = std::lower_bound(edges.begin(), edges.end(), (long double)signal.quiet) - edges.begin();
+        quiet_edges -= quiet_edges % 2;
+        edges.erase(edges.begin(), edges.begin() + quiet_edges);
     }
 
     return edges;
@@ -628,6 +637,30 @@ int main()
     early_fast.trigger_fraction = 0.0001;
     early_fast.latency = 59;
     check_aligned(early_fast);
+
+    // A narrow pulse once per video line, as on a game console's ROM select
+    // line: the pulse width is the typical gap between edges, but rising edges
+    // are only paired with rising edges, a line apart. A 250 MHz capture with
+    // 93-sample pulses every 15924 samples and an early trigger was 53 samples off.
+    // The drift adds to the latency, so the edges never drift into line by themselves.
+    Scenario lines("narrow pulses once per line, early trigger");
+    lines.reference = {Pulses, 15924};
+    lines.reference.width = 93;
+    lines.trigger_fraction = 0.0001;
+    lines.latency = 55;
+    lines.ppm = -30;
+    check_aligned(lines);
+
+    // No reference edges near the trigger, dense ones later: the start offset
+    // is searched at the master edges nearest to the trigger. Searched near the
+    // trigger alone, a dense reference 59 samples off pairs with wrong edges.
+    Scenario quiet("reference quiet around an early trigger");
+    quiet.reference = {RandomBits, 40};
+    quiet.reference.quiet = 400000;
+    quiet.trigger_fraction = 0.0001;
+    quiet.latency = 59;
+    quiet.ppm = -30;
+    check_aligned(quiet);
 
     {
         // Without drift correction the reference only aligns the trigger point;

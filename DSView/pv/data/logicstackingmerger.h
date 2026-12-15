@@ -152,6 +152,10 @@ private:
                                                   int64_t first,
                                                   int64_t last,
                                                   int64_t search) const;
+    void widen_reference_search(const std::vector<int64_t> master_edges[2],
+                                int64_t anchor,
+                                int64_t &first,
+                                int64_t &last) const;
     bool track_reference_timing(const std::vector<int64_t> master_edges[2],
                                 const std::vector<int64_t> secondary_edges[2],
                                 int64_t first_edge,

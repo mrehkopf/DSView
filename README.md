@@ -257,9 +257,10 @@ limits the duration.
 The sync trigger aligns the captures at the trigger point. However, the
 analyzers run on independent clocks, so they can drift apart over a long
 capture. Connect a shared reference signal to one channel on each analyzer,
-for example a clock or any other signal whose edges are at least about 100
-samples apart. Then select those channels as each analyzer's **Reference
-input**.
+for example a clock or any other signal whose rising edges, or falling edges,
+are at least about 100 samples apart. Short pulses are fine, such as a select
+line that pulses once per video line. Then select those channels as each
+analyzer's **Reference input**.
 
 - **Align using reference signal** pairs edges of the reference signal on the
   master and a secondary and corrects the constant offset between them at the
@@ -275,14 +276,15 @@ problem with one secondary's reference input only affects that analyzer.
 The sync trigger lines the captures up only to within the delay between the
 master's trigger-out and the secondary's trigger, which can be a few hundred
 nanoseconds. Near the trigger, DSView therefore looks for the offset within
-about 2 µs at which most reference edges line up. Where the reference repeats
-within that distance, such as a program loop right after an early trigger,
-several offsets line up about equally well. DSView then follows each of them
-over the whole capture and keeps the one that goes on lining up. A reference
-that repeats all through the capture, such as a clock, fits at every one of
-them; then the offset nearest to the trigger alignment is kept. From there,
-edges are paired outwards over the whole capture, following the drift as it
-builds up.
+about 2 µs at which most reference edges line up. If the reference has hardly
+any edges near the trigger, the edges nearest to it are used. Where the
+reference repeats within that distance, such as a program loop right after an
+early trigger, several offsets line up about equally well. DSView then follows
+each of them over the whole capture and keeps the one that goes on lining up.
+A reference that repeats all through the capture, such as a clock, fits at
+every one of them; then the offset nearest to the trigger alignment is kept.
+From there, edges are paired outwards over the whole capture, following the
+drift as it builds up.
 
 After each capture the status messages report how far each secondary was
 corrected from the trigger alignment, and the drift that was applied. A correction is skipped, and a message explains why,
