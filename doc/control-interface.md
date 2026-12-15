@@ -279,7 +279,9 @@ result also lists the channels and the file size.
 Timestamps in the file count from the start of the capture, also when only a
 range is exported, so they line up with `trigger_sample`. A VCD file ends with a
 timestamp at the end of the exported data. That tells you how long the last
-levels lasted.
+levels lasted. VCD has no way to mark the trigger, so if the capture has one
+(after sample 0), the `$comment` in the header names it, with the timestamp it
+has in the file: `Trigger at sample 1623975 (#6495900)`.
 
 Fast signals make big files. 67 million samples of a 32-bit counter take
 1.5 GB as VCD. Export a range when you only need part of the capture.

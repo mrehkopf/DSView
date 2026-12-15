@@ -41,6 +41,8 @@ struct context {
 	uint64_t samplerate;
 	uint64_t samplecount;
 	uint64_t first_sample;
+	gboolean has_trigger;
+	uint64_t trigger_pos;
 };
 
 /*
@@ -68,8 +70,7 @@ static int init(struct sr_output *o, GHashTable *options)
 	struct sr_channel *ch;
 	GSList *l;
 	int num_enabled_channels, i;
-
-	(void)options;
+	GVariant *gvar;
 
 	num_enabled_channels = 0;
 	for (l = sr_output_channels(o); l; l = l->next) {
@@ -94,6 +95,16 @@ static int init(struct sr_output *o, GHashTable *options)
 	 * range of it is exported (like the CSV module). */
 	ctx->samplecount = o->start_sample_index;
 	ctx->first_sample = o->start_sample_index;
+
+	/* The frontend passes the trigger, if the capture has one. */
+	if (options != NULL) {
+		gvar = g_hash_table_lookup(options, "trigger_pos");
+		if (gvar != NULL && g_variant_is_of_type(gvar, G_VARIANT_TYPE_UINT64)) {
+			ctx->has_trigger = TRUE;
+			ctx->trigger_pos = g_variant_get_uint64(gvar);
+		}
+	}
+
 	ctx->channel_index = g_try_malloc0(sizeof(int) * ctx->num_enabled_channels);
 
 	if (ctx->channel_index == NULL){
@@ -156,7 +167,7 @@ static GString *gen_header(const struct sr_output *o)
 		g_string_append_printf(header, " at %s", samplerate_s);
 		g_free(samplerate_s);
 	}
-	g_string_append_printf(header, "\n$end\n");
+	g_string_append_c(header, '\n');
 
 	/* timescale */
 	/* VCD can only handle 1/10/100 (s - fs), so scale up first */
@@ -166,6 +177,19 @@ static GString *gen_header(const struct sr_output *o)
 		ctx->period = SR_MHZ(1);
 	else
 		ctx->period = SR_KHZ(1);
+
+	/* VCD has no trigger of its own: name it in the comment, with the
+	 * timestamp it has in this file (rounded like the others). */
+	if (ctx->has_trigger) {
+		g_string_append_printf(header, "  Trigger at sample %" PRIu64,
+				ctx->trigger_pos);
+		if (ctx->samplerate != 0)
+			g_string_append_printf(header, " (#%.0f)",
+					(double)ctx->trigger_pos / ctx->samplerate * ctx->period);
+		g_string_append_c(header, '\n');
+	}
+	g_string_append(header, "$end\n");
+
 	frequency_s = sr_period_string(ctx->period);
 	g_string_append_printf(header, "$timescale %s $end\n", frequency_s);
 	g_free(frequency_s);

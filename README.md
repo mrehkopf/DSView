@@ -38,8 +38,9 @@ includes the Qt 6 port and the UI and driver improvements from
   (Logic) switches the ruler, the cursor positions, the time bar and the
   search results from times and sample numbers relative to the trigger to
   ones from the first sample, without a sign. These match the timestamps in
-  an exported VCD file (to its resolution, 1 ns above 1 MHz), which has no
-  trigger or cursors of its own.
+  an exported VCD file (to its resolution, 1 ns above 1 MHz). VCD has no
+  trigger of its own, so the export names it in the header comment, with
+  its sample number and timestamp: `Trigger at sample 1623975 (#6495900)`.
 - **Identify:** blink a DSLogic's or DSCope's LED red and green for two
   seconds, to see which device is which. The button is in the **Options**
   dialog and, for each stacked analyzer, in the Stacking dialog.

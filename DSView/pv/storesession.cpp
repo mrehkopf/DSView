@@ -926,12 +926,25 @@ void StoreSession::export_exec(data::Snapshot *snapshot)
         output.start_sample_index = _start_index;
     }
 
+    // The trigger, for modules that name it (VCD, in its header comment).
+    // A capture without one reports it at sample 0, and a data file keeps
+    // only a nonzero position, so 0 means none: it would be the capture
+    // start anyway.
+    GVariant *triggerGVariant = NULL;
+    if (channel_type == SR_CHANNEL_LOGIC
+        && _session->trigd() && _session->get_trigger_pos() > 0){
+        triggerGVariant = g_variant_new_uint64(_session->get_trigger_pos());
+        g_hash_table_insert(params, (char*)"trigger_pos", triggerGVariant);
+    }
+
     auto release_export_params = [&](){
         g_hash_table_destroy(params);
         if (filenameGVariant != NULL)
             g_variant_unref(filenameGVariant);
         if (typeGVariant != NULL)
             g_variant_unref(typeGVariant);
+        if (triggerGVariant != NULL)
+            g_variant_unref(triggerGVariant);
     };
 
     if(_outModule->init){
