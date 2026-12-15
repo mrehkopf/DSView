@@ -777,9 +777,10 @@ bool MeasureDock::update_marker_info()
 
     for (auto &row : _marker_row_list)
     {
-        // As the numbered cursors': from the trigger.
-        const int64_t rel = (int64_t)row.cursor->index() - (int64_t)_session->get_trigger_pos();
-        const QString text = view::Ruler::format_real_time(rel, _session->cur_snap_samplerate())
+        // As the numbered cursors': from the trigger or the capture start.
+        const int64_t rel = (int64_t)row.cursor->index() - (int64_t)_view.time_origin();
+        const QString text = view::Ruler::format_real_time(rel, _session->cur_snap_samplerate(),
+                                                           _view.time_from_trigger())
                              + "/" + QString::number(rel);
         if (text != row.info_label->text()) {
             row.info_label->setText(text);
@@ -970,7 +971,7 @@ void MeasureDock::build_cursor_pannel()
         QPushButton *cursor_pushButton = new QPushButton(QString::number(index), _widget);
         set_cursor_btn_color(cursor_pushButton);
 
-        // From the trigger, as update_cursor_info() shows it.
+        // From the time origin, as update_cursor_info() shows it.
         QString cur_pos = _view.get_cm_time(cursor_dex, true) + "/" 
                     + QString::number(_view.get_cursor_samples(cursor_dex, true));
         QLabel *curpos_label = new QLabel(cur_pos, _widget); 

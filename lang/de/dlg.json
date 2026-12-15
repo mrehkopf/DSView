@@ -1730,5 +1730,17 @@
     {
         "id": "IDS_DLG_TRIGGER_LINE",
         "text": "Triggerposition hervorheben"
+    },
+    {
+        "id": "IDS_DLG_TIME_ORIGIN",
+        "text": "Zeit zählen ab"
+    },
+    {
+        "id": "IDS_DLG_TIME_ORIGIN_TRIGGER",
+        "text": "Trigger"
+    },
+    {
+        "id": "IDS_DLG_TIME_ORIGIN_START",
+        "text": "Erfassungsbeginn"
     }
 ]

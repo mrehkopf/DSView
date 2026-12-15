@@ -1594,11 +1594,23 @@ QString View::get_measure(QString option)
     return Unknown_Str;
 }
 
-QString View::get_cm_time(int index, bool trigger_relative)
+bool View::time_from_trigger()
 {
-    uint64_t sampleIndex = get_cursor_samples(index, trigger_relative);
+    return !AppConfig::Instance().appOptions.rulerTimeFromStart
+        || _device_agent->get_work_mode() == DSO;
+}
+
+uint64_t View::time_origin()
+{
+    return time_from_trigger() ? _session->get_trigger_pos() : 0;
+}
+
+QString View::get_cm_time(int index, bool from_origin)
+{
+    int64_t sampleIndex = get_cursor_samples(index, from_origin);
     uint64_t sampleRate = _session->cur_snap_samplerate();
-    return _ruler->format_real_time(sampleIndex, sampleRate);
+    return _ruler->format_real_time(sampleIndex, sampleRate,
+                                    !from_origin || time_from_trigger());
 }
 
 QString View::get_cm_delta(int index1, int index2)
@@ -1621,7 +1633,7 @@ QString View::get_index_delta(uint64_t start, uint64_t end)
     return _ruler->format_real_time(delta_sample, _session->cur_snap_samplerate());
 }
 
-int64_t View::get_cursor_samples(int index, bool trigger_relative)
+int64_t View::get_cursor_samples(int index, bool from_origin)
 {
     auto &lst = get_cursorList();
     assert(index < (int)lst.size());
@@ -1632,8 +1644,8 @@ int64_t View::get_cursor_samples(int index, bool trigger_relative)
          i != lst.end(); i++) {
         if (index == curIndex) {
             ret = (*i)->index();
-            if(trigger_relative) {
-                ret -= session().get_trigger_pos();
+            if(from_origin) {
+                ret -= time_origin();
             }
         }
         curIndex++;

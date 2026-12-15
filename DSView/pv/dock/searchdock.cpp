@@ -123,7 +123,8 @@ void SearchRows::clear()
 class SearchResultModel : public QAbstractTableModel
 {
 public:
-    explicit SearchResultModel(QObject *parent) : QAbstractTableModel(parent) {}
+    SearchResultModel(QObject *parent, pv::view::View &view)
+        : QAbstractTableModel(parent), _view(view) {}
 
     void reset(const std::vector<SearchColumn> &columns, double rate, bool state)
     {
@@ -245,7 +246,9 @@ public:
         if (col == 0)
             return QString::number(i + 1);
         if (col == 1){
-            QString s = format_seconds(_rows.start[i] * period, period, false);
+            // As the ruler counts: from the trigger, or the capture start.
+            const int64_t pos = (int64_t)_rows.start[i] - (int64_t)_view.time_origin();
+            QString s = format_seconds(pos * period, period, _view.time_from_trigger());
             if (_rows.flags[i] & SearchRows::StartUnknown)
                 s.prepend(QStringLiteral("≤ "));
             return s;
@@ -324,6 +327,7 @@ private:
                                  : T("IDS_DLG_SRCH_COL_DELTA", "Δ %1").arg(n);
     }
 
+    pv::view::View &_view;
     SearchRows _rows;
     std::vector<SearchColumn> _columns;
     double _rate = 0;
@@ -348,7 +352,7 @@ SearchDock::SearchDock(QWidget *parent, view::View &view, SigSession *session) :
 {
     _job = new SearchJob(this);
     connect(_job, &SearchJob::finished, this, &SearchDock::on_finished);
-    _model = new SearchResultModel(this);
+    _model = new SearchResultModel(this, _view);
 
     _edit_button = new QPushButton(this);
     _edit_button->setFlat(true);
@@ -491,6 +495,10 @@ void SearchDock::OnMessage(int msg)
         _message.clear();
         clear_results();
         update_summary();
+        break;
+    case DSV_MSG_APP_OPTIONS_CHANGED:
+        // The Time column follows "Count time from".
+        _table->viewport()->update();
         break;
     default:
         break;

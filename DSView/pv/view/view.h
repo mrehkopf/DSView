@@ -384,8 +384,18 @@ public:
     void set_update(Viewport *viewport, bool need_update);
     void set_all_update(bool need_update);
 
-    int64_t get_cursor_samples(int index, bool trigger_relative = false);
-    QString get_cm_time(int index, bool trigger_relative = false);
+    /**
+     * Where the ruler, the cursors' times and the search list count from:
+     * the trigger, or with the "Count time from: Capture start" option the
+     * first sample. DSO mode always counts from the trigger.
+     */
+    uint64_t time_origin();
+    // Whether they count from the trigger, and so show a sign.
+    bool time_from_trigger();
+
+    // from_origin: counted from time_origin().
+    int64_t get_cursor_samples(int index, bool from_origin = false);
+    QString get_cm_time(int index, bool from_origin = false);
     QString get_cm_delta(int index1, int index2);
     QString get_index_delta(uint64_t start, uint64_t end);
 

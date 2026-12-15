@@ -1170,5 +1170,17 @@
     {
         "id": "IDS_DLG_TRIGGER_LINE",
         "text": "突出显示触发位置"
+    },
+    {
+        "id": "IDS_DLG_TIME_ORIGIN",
+        "text": "时间起点"
+    },
+    {
+        "id": "IDS_DLG_TIME_ORIGIN_TRIGGER",
+        "text": "触发点"
+    },
+    {
+        "id": "IDS_DLG_TIME_ORIGIN_START",
+        "text": "采集开始"
     }
 ]

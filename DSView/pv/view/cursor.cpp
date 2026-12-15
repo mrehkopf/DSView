@@ -54,15 +54,16 @@ Cursor::Cursor(View &view, int order, uint64_t sampleIndex) :
    _compact = false;
 }
 
-// The time from the trigger, as on the ruler.
+// The time from the trigger or the capture start, as on the ruler.
 QString Cursor::label_text(bool show_samples)
 {
     using pv::view::Ruler;
 
-    const int64_t rel_index = (int64_t)_index - (int64_t)_view.session().get_trigger_pos();
+    const int64_t rel_index = (int64_t)_index - (int64_t)_view.time_origin();
+    const bool sign = _view.time_from_trigger();
     return show_samples
-        ? Ruler::format_samples(rel_index)
-        : Ruler::format_real_time(rel_index, _view.session().cur_snap_samplerate());
+        ? Ruler::format_samples(rel_index, sign)
+        : Ruler::format_real_time(rel_index, _view.session().cur_snap_samplerate(), sign);
 }
 
 void Cursor::prepare_label(QPainter &p, bool show_samples)
@@ -108,7 +109,7 @@ void Cursor::paint_label(QPainter &p, const QRect &rect,
     bool visible;
 
     (void)prefix;
-    // Sized for the text drawn, the time from the trigger.
+    // Sized for the text drawn, the time as the ruler counts it.
     const QString text = label_text(show_samples);
 
     compute_text_size(p, text);
@@ -175,9 +176,9 @@ void Cursor::paint_fix_label(QPainter &p, const QRect &rect,
     bool visible;
 
     (void)prefix;
-    // A box with a time (S) shows it from the trigger, as on the ruler. A box
-    // without one (T) keeps the width it always had, that of the time from
-    // the capture start.
+    // A box with a time (S) shows it as the ruler counts. A box without one
+    // (T) keeps the width it always had, that of the time from the capture
+    // start.
     const QString text = has_hoff ? label_text(show_samples)
         : show_samples
         ? Ruler::format_samples(_index)

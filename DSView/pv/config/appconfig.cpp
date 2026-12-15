@@ -143,6 +143,7 @@ static void _loadApp(AppOptions &o, QSettings &st)
     getFiled("traceHeightFactor", st, o.traceHeightFactor, 1.0);
     getFiled("version", st, o.version, 1);
     getFiled("rulerTimeUnits", st, o.rulerTimeUnits, "Time");
+    getFiled("rulerTimeFromStart", st, o.rulerTimeFromStart, false);
     getFiled("antialias", st, o.antialias, true);
     getFiled("decoderDynamicFontWidth", st, o.decoderDynamicFontWidth, false);
     getFiled("maxDecoderFontWidthPercent", st, o.maxDecoderFontWidthPercent, 125);
@@ -230,6 +231,7 @@ static void _saveApp(AppOptions &o, QSettings &st)
     setFiled("traceHeightFactor", st, o.traceHeightFactor);
     setFiled("version", st, APP_CONFIG_VERSION);
     setFiled("rulerTimeUnits", st, o.rulerTimeUnits);
+    setFiled("rulerTimeFromStart", st, o.rulerTimeFromStart);
     setFiled("antialias", st, o.antialias);
     setFiled("decoderDynamicFontWidth", st, o.decoderDynamicFontWidth);
     setFiled("maxDecoderFontWidthPercent", st, o.maxDecoderFontWidthPercent);
