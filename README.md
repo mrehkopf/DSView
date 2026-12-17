@@ -210,9 +210,8 @@ analyzers. All analyzers capture in buffer mode, so stream mode is not
 available. Repeat mode, loop mode and RLE compression are not available while
 stacking is enabled.
 
-Instant captures (without a trigger) skip the trigger point alignment. They
-apply the manual alignment, plus the reference corrections described below if
-those are enabled and find matching edges.
+Instant captures are aligned the same way. The master starts at once, without
+its trigger, and its trigger-out still starts the secondaries.
 
 Every analyzer's data is held in memory until all of them have finished
 uploading and the captures are merged. Memory use therefore grows with the

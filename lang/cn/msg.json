@@ -423,10 +423,6 @@
         "text": "堆叠分析仪 %1 覆盖不完整: 偏移=%2 样本, 来源=%3 样本, 需要=[%4,%5]。"
     },
     {
-        "id": "IDS_MSG_STACKING_INSTANT_MANUAL_SHIFT",
-        "text": "堆叠即时采集仅使用手动对齐; 已跳过同步沿对齐。"
-    },
-    {
         "id": "IDS_MSG_STACKING_SYNC_TRIGGER_MISSING",
         "text": "主分析仪和 %1 未同时报告堆叠同步触发; %1 仅使用手动对齐。"
     },

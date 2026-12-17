@@ -34,6 +34,9 @@ struct StackingSecondaryTiming
     uint16_t trigger_percent;
 };
 
+// Extra samples for each secondary in an instant capture, beyond the master's
+const uint64_t StackingInstantExtraSamples = 1024;
+
 uint64_t samples_at_percent(uint64_t sample_count, uint16_t percent)
 {
     if (percent == 0 || sample_count == 0)
@@ -98,6 +101,24 @@ StackingSecondaryTiming stacking_secondary_timing(uint64_t master_samplelimit,
     timing.samplelimit = master_samplelimit + extra_samples;
     timing.trigger_percent =
         ceil_percent_for_samples(desired_trigger_samples, timing.samplelimit);
+    return timing;
+}
+
+// An instant master records from its first sample, and its trigger-out reaches
+// the secondaries within a few samples of that. They keep only the hardware's
+// minimum of pre-trigger data (64 samples) and record a few extra samples where
+// their depth allows, so they cover the master's whole capture. A percentage
+// would waste the secondary's depth before the master's start: 1% left a
+// full-depth capture 671,076 samples short at the end.
+StackingSecondaryTiming stacking_instant_secondary_timing(uint64_t master_samplelimit,
+                                                          uint64_t hw_depth)
+{
+    StackingSecondaryTiming timing;
+    timing.samplelimit = master_samplelimit;
+    timing.trigger_percent = 0;
+
+    if (hw_depth > master_samplelimit)
+        timing.samplelimit = std::min(hw_depth, master_samplelimit + StackingInstantExtraSamples);
     return timing;
 }
 
@@ -312,7 +333,9 @@ bool DeviceAgent::start(bool instant)
         if (!configure_stacking_capture(instant, &secondary_trigger_percents))
             return false;
 
-        // The secondaries are armed first, so they all wait for the master's trigger-out
+        // The secondaries are armed first, so they all wait for the master's trigger-out.
+        // An instant master starts with its trigger disabled, which still pulses
+        // trigger-out at its first sample, so instant captures line up the same way.
         const std::vector<pv::LogicStackingSecondary> &secondaries =
             _logic_stacking_config.secondaries;
         std::vector<ds_collect_target> targets(secondaries.size() + 1);
@@ -320,7 +343,7 @@ bool DeviceAgent::start(bool instant)
 
         for (size_t i = 0; i < secondaries.size(); i++){
             targets[i].handle = secondaries[i].handle;
-            targets[i].role = instant ? DS_COLLECT_TARGET_INSTANT : DS_COLLECT_TARGET_SECONDARY_SYNC_RISING;
+            targets[i].role = DS_COLLECT_TARGET_SECONDARY_SYNC_RISING;
             targets[i].sync_channel = secondaries[i].sync_channel;
             targets[i].trigger_pos_percent = i < secondary_trigger_percents.size() ?
                                              secondary_trigger_percents[i] : ds_trigger_get_pos();
@@ -706,7 +729,8 @@ bool DeviceAgent::configure_stacking_capture(bool instant, std::vector<uint16_t>
 
     for (const pv::LogicStackingSecondary &secondary : secondaries){
         const ds_device_handle handle = secondary.handle;
-        ok = set_handle_config_bool(handle, SR_CONF_INSTANT, instant) && ok;
+        // Secondaries always wait for the master's trigger-out
+        ok = set_handle_config_bool(handle, SR_CONF_INSTANT, false) && ok;
         ok = set_handle_config_bool(handle, SR_CONF_RLE, false) && ok;
         ok = set_handle_config_bool(handle, SR_CONF_LOOP_MODE, false) && ok;
         ok = set_handle_config_int16(handle, SR_CONF_BUFFER_OPTIONS, SR_BUF_UPLOAD) && ok;
@@ -742,7 +766,10 @@ bool DeviceAgent::configure_stacking_capture(bool instant, std::vector<uint16_t>
         timing.samplelimit = samplelimit;
         timing.trigger_percent = master_trigger_percent;
         uint64_t hw_depth = 0;
-        if (!instant && get_handle_config_uint64(handle, SR_CONF_HW_DEPTH, hw_depth))
+        const bool have_hw_depth = get_handle_config_uint64(handle, SR_CONF_HW_DEPTH, hw_depth);
+        if (instant)
+            timing = stacking_instant_secondary_timing(samplelimit, have_hw_depth ? hw_depth : 0);
+        else if (have_hw_depth)
             timing = stacking_secondary_timing(samplelimit, master_trigger_percent, hw_depth);
         if (secondary_trigger_percents != NULL)
             secondary_trigger_percents->push_back(timing.trigger_percent);

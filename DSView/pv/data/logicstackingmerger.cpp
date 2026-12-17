@@ -175,13 +175,12 @@ QString LogicStackingMerger::SourceBuffer::label() const
 
 LogicStackingMerger::LogicStackingMerger()
 {
-    reset(LogicStackingConfig(), 0, 0, false);
+    reset(LogicStackingConfig(), 0, 0);
 }
 
 void LogicStackingMerger::reset(const LogicStackingConfig &config,
                                 uint64_t total_sample_count,
-                                uint64_t samplerate,
-                                bool instant)
+                                uint64_t samplerate)
 {
     _config = config;
 
@@ -199,7 +198,6 @@ void LogicStackingMerger::reset(const LogicStackingConfig &config,
 
     _total_sample_count = total_sample_count;
     _samplerate = samplerate;
-    _instant = instant;
     _reference_correction_ready = false;
     _master_reference = MasterReference();
     _warning.clear();
@@ -395,7 +393,7 @@ void LogicStackingMerger::append_coverage_warnings(const std::vector<LogicStacki
 // The trigger positions line up a secondary with the master
 bool LogicStackingMerger::triggers_aligned(const SourceBuffer &secondary) const
 {
-    return !_instant && master().have_trigger && secondary.have_trigger;
+    return master().have_trigger && secondary.have_trigger;
 }
 
 // apply manually set shift to a secondary analyzer's samples
@@ -418,12 +416,11 @@ int64_t LogicStackingMerger::shift_samples(SourceBuffer &secondary)
 
     secondary.shift = manual_shift_samples(secondary);
 
-    // align captures to the corresponding reported trigger points from the analyzers;
-    // instant captures have none, ensure_reference_correction() reports that once
+    // align captures to the corresponding reported trigger points from the analyzers
     if (triggers_aligned(secondary)){
         secondary.shift += (int64_t)master().trigger_pos - (int64_t)secondary.trigger_pos;
     }
-    else if (!_instant && !_config.reference_alignment_enabled){
+    else if (!_config.reference_alignment_enabled){
         append_warning(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_SYNC_TRIGGER_MISSING),
                                    "Sync trigger was not reported by both the master and %1. Only manual alignment applied to %1."))
                        .arg(secondary.label()));
@@ -1127,11 +1124,6 @@ void LogicStackingMerger::ensure_reference_correction()
         return;
 
     _reference_correction_ready = true;
-
-    // instant capture has limited usability...
-    if (_instant && !_config.reference_alignment_enabled)
-        append_warning(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_INSTANT_MANUAL_SHIFT),
-                           "Instant capture used manual alignment only. Trigger point alignment was skipped."));
 
     for (size_t i = 1; i < _sources.size(); i++)
         correct_secondary(_sources[i]);

@@ -416,10 +416,6 @@
         "text": "Stacking coverage of %1 is incomplete: shift=%2 samples, source=%3 samples, required=[%4,%5]."
     },
     {
-        "id": "IDS_MSG_STACKING_INSTANT_MANUAL_SHIFT",
-        "text": "Instant capture used manual alignment only. Trigger point alignment was skipped."
-    },
-    {
         "id": "IDS_MSG_STACKING_SYNC_TRIGGER_MISSING",
         "text": "Sync trigger was not reported by both the master and %1. Only manual alignment applied to %1."
     },
