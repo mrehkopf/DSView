@@ -124,6 +124,9 @@ public:
     static const int ForeAlpha = 255;
     static const int BackAlpha = 100;
     static const QColor Red;
+    // Red as drawn on the canvas for the trigger: lighter where the canvas
+    // is too dark for View::Red to stand out.
+    static QColor TriggerColour();
     static const QColor Orange;
     static const QColor Blue;
     static const QColor Green;

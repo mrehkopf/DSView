@@ -41,8 +41,8 @@ QWidget
 {
     color: #eff0f1;
     background-color: #1F1F1F;
-    selection-background-color:#1185D1;
-    selection-color: #eff0f1;
+    selection-background-color: #0E6FAF;
+    selection-color: #FFFFFF;
     background-clip: border;
     image: none;
     border: 0px transparent;
@@ -69,8 +69,8 @@ QPushButton#flat{
 
 QPushButton#flat:hover
 {
-    background-color: #177cb0;
-    color: #801dae;
+    background-color: #0E6FAF;
+    color: #FFFFFF;
 }
 
 QCheckBox
@@ -236,8 +236,8 @@ QMenuBar::item:selected
 QMenuBar::item:pressed
 {
     border: 1px transparent;
-    background-color: #1185D1;
-    color: #eff0f1;
+    background-color: #0E6FAF;
+    color: #FFFFFF;
     margin-bottom: -1px;
     padding-bottom: 1px;
 }
@@ -258,8 +258,8 @@ QMenu::item
 
 QMenu::item:selected
 {
-    background-color: #1185D1;
-    color: #eff0f1;
+    background-color: #0E6FAF;
+    color: #FFFFFF;
 }
 
 QMenu::separator
@@ -707,7 +707,7 @@ QComboBox:on
 
 QComboBox
 {
-    selection-background-color: #3d8ec9;
+    selection-background-color: #0E6FAF;
     background-color: #181818;
     border-style: solid;
     border: 1px solid #393939;
@@ -871,8 +871,8 @@ QTabBar::close-button:pressed
 
 QTabBar::tab
 {
-    color: white;
-    background-color: #3d8ec9;
+    color: #FFFFFF;
+    background-color: #0E6FAF;
     padding: 5px;
 }
 
@@ -1367,16 +1367,16 @@ QTableView::item:pressed,
 QListView::item:pressed,
 QTreeView::item:pressed
 {
-    background: #1185D1;
-    color: #eff0f1;
+    background: #0E6FAF;
+    color: #FFFFFF;
 }
 
 QTableView::item:selected:active,
 QTreeView::item:selected:active,
 QListView::item:selected:active
 {
-    background: #1185D1;
-    color: #eff0f1;
+    background: #0E6FAF;
+    color: #FFFFFF;
 }
 
 QTableView::item:hover,

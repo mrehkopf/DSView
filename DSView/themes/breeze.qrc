@@ -96,5 +96,21 @@
         <file>light/radio_unchecked-hover.svg</file>
         <file>light/mode_down_arrow.svg</file>
         <file>dark/mode_down_arrow.svg</file>
+        <file>latte/checkbox_checked-hover.svg</file>
+        <file>latte/checkbox_checked.svg</file>
+        <file>latte/checkbox_indeterminate-hover.svg</file>
+        <file>latte/checkbox_indeterminate.svg</file>
+        <file>latte/checkbox_unchecked-hover.svg</file>
+        <file>latte/radio_checked-hover.svg</file>
+        <file>latte/radio_checked.svg</file>
+        <file>latte/radio_unchecked-hover.svg</file>
+        <file>frappe/checkbox_checked-hover.svg</file>
+        <file>frappe/checkbox_checked.svg</file>
+        <file>frappe/checkbox_indeterminate-hover.svg</file>
+        <file>frappe/checkbox_indeterminate.svg</file>
+        <file>frappe/checkbox_unchecked-hover.svg</file>
+        <file>frappe/radio_checked-hover.svg</file>
+        <file>frappe/radio_checked.svg</file>
+        <file>frappe/radio_unchecked-hover.svg</file>
     </qresource>
 </RCC>

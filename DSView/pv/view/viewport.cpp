@@ -340,7 +340,8 @@ void Viewport::paintTriggerLine(QPainter &p, const QRect &rect)
     p.save();
     // A solid line, with a small flag at the top, stands out from the
     // dashed cursor and guide lines.
-    QPen pen(View::Red, 1.5);
+    const QColor trig = View::TriggerColour();
+    QPen pen(trig, 1.5);
     pen.setCosmetic(true);
     p.setPen(pen);
     p.drawLine(QPointF(x, 0), QPointF(x, rect.bottom()));
@@ -349,7 +350,7 @@ void Viewport::paintTriggerLine(QPainter &p, const QRect &rect)
         QPointF(x - 5, 0), QPointF(x + 5, 0), QPointF(x, 6)
     };
     p.setPen(Qt::NoPen);
-    p.setBrush(View::Red);
+    p.setBrush(trig);
     p.drawPolygon(flag, 3);
     p.restore();
 }
