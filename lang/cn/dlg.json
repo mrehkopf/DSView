@@ -49,11 +49,11 @@
     },
     {
         "id": "IDS_DLG_CHECK_USB_SPEED_ERROR",
-        "text": "当前设备插入USB 2.0端口会严重影响其性能.\n请重新插入USB 3.0端口."
+        "text": "当前设备插入 USB 2.0 端口会严重影响其性能。\n请重新插入 USB 3.0 端口。"
     },
     {
         "id": "IDS_DLG_CHECK_SESSION_FILE_VERSION_ERROR",
-        "text": "此文件为旧格式 . \n加载速度较慢. \n可在加载后重新保存."
+        "text": "此文件为旧格式。\n加载速度较慢。\n可在加载后重新保存。"
     },
     {
         "id": "IDS_DLG_ABOUT",
@@ -153,7 +153,7 @@
     },
     {
         "id": "IDS_DLG_ENABLE",
-        "text": "启用: "
+        "text": "启用： "
     },
     {
         "id": "IDS_DLG_AUTO_CALIBRATION",
@@ -169,43 +169,43 @@
     },
     {
         "id": "IDS_DLG_FFT_ENABLE",
-        "text": "FFT使能: "
+        "text": "FFT 使能： "
     },
     {
         "id": "IDS_DLG_FFT_LENGTH",
-        "text": "FFT长度: "
+        "text": "FFT 长度： "
     },
     {
         "id": "IDS_DLG_SAMPLE_INTERVAL",
-        "text": "抽样间隔: "
+        "text": "抽样间隔： "
     },
     {
         "id": "IDS_DLG_FFT_SOURCE",
-        "text": "FFT通道: "
+        "text": "FFT 通道： "
     },
     {
         "id": "IDS_DLG_FFT_WINDOW",
-        "text": "FFT加窗: "
+        "text": "FFT 加窗： "
     },
     {
         "id": "IDS_DLG_DC_IGNORED",
-        "text": "忽视直流: "
+        "text": "忽视直流： "
     },
     {
         "id": "IDS_DLG_Y-AXIS_MODE",
-        "text": "Y轴模式: "
+        "text": "Y 轴模式： "
     },
     {
         "id": "IDS_DLG_DBV_RANGE",
-        "text": "dBV范围: "
+        "text": "dBV 范围： "
     },
     {
         "id": "IDS_DLG_FFT_OPTIONS",
-        "text": "FFT选项"
+        "text": "FFT 选项"
     },
     {
         "id": "IDS_DLG_INTERVAL_S",
-        "text": "间隔(s): "
+        "text": "间隔（s）： "
     },
     {
         "id": "IDS_DLG_REPETITIVE_INTERVAL",
@@ -213,11 +213,11 @@
     },
     {
         "id": "IDS_DLG_X_AXIS",
-        "text": "X轴"
+        "text": "X 轴"
     },
     {
         "id": "IDS_DLG_Y_AXIS",
-        "text": "Y轴"
+        "text": "Y 轴"
     },
     {
         "id": "IDS_DLG_LISSAJOUS_OPTIONS",
@@ -257,19 +257,19 @@
     },
     {
         "id": "IDS_DLG_EXPORT_FORMAT",
-        "text": "导出格式: "
+        "text": "导出格式： "
     },
     {
         "id": "IDS_DLG_EXPORT_SEPARATOR",
-        "text": "分隔符: "
+        "text": "分隔符： "
     },
     {
         "id": "IDS_DLG_SEPARATOR_COMMA",
-        "text": "逗号 ( , )"
+        "text": "逗号（ , ）"
     },
     {
         "id": "IDS_DLG_SEPARATOR_SEMICOLON",
-        "text": "分号 ( ; )"
+        "text": "分号（ ; ）"
     },
     {
         "id": "IDS_DLG_SEPARATOR_TAB",
@@ -277,7 +277,7 @@
     },
     {
         "id": "IDS_DLG_SEPARATOR_PIPE",
-        "text": "竖线 ( | )"
+        "text": "竖线（ | ）"
     },
     {
         "id": "IDS_DLG_SEPARATOR_SPACE",
@@ -285,7 +285,7 @@
     },
     {
         "id": "IDS_DLG_EXPORT_BETWEEN_CURSORS",
-        "text": "仅导出光标之间: "
+        "text": "仅导出光标之间： "
     },
     {
         "id": "IDS_DLG_EXPORT_RANGE_NEED_CURSORS",
@@ -297,7 +297,7 @@
     },
     {
         "id": "IDS_DLG_EXPORT_DATA",
-        "text": "导出数据: "
+        "text": "导出数据： "
     },
     {
         "id": "IDS_DLG_EXPORT_PROTOCOL_LIST_RESULT",
@@ -317,7 +317,7 @@
     },
     {
         "id": "IDS_DLG_DECODED_PROTOCOLS",
-        "text": "解码协议: "
+        "text": "解码协议： "
     },
     {
         "id": "IDS_DLG_PROTOCOL_LIST_VIEWER",
@@ -357,7 +357,7 @@
     },  
     {
         "id": "IDS_DLG_DONT_CONNECT_PROBES",
-        "text": "不要连接任何探头!"
+        "text": "不要连接任何探头！"
     },
     {
         "id": "IDS_DLG_LOAD_CURRENT_SETTING",
@@ -369,7 +369,7 @@
     },
     {
         "id": "IDS_DLG_FINISHED",
-        "text": "完成!"
+        "text": "完成！"
     },
     {
         "id": "IDS_DLG_US",
@@ -385,23 +385,23 @@
     },
     {
         "id": "IDS_DLG_TRIGGER_POSITION",
-        "text": "触发位置: "
+        "text": "触发位置： "
     },
     {
         "id": "IDS_DLG_HOLD_OFF_TIME",
-        "text": "触发释抑时间: "
+        "text": "触发释抑时间： "
     },
     {
         "id": "IDS_DLG_NOISE_SENSITIVITY",
-        "text": "触发灵敏度: "
+        "text": "触发灵敏度： "
     },
     {
         "id": "IDS_DLG_TRIGGER_SOURCES",
-        "text": "触发源: "
+        "text": "触发源： "
     },
     {
         "id": "IDS_DLG_TRIGGER_TYPES",
-        "text": "触发类型: "
+        "text": "触发类型： "
     },
     {
         "id": "IDS_DLG_RISING_EDGE",
@@ -465,19 +465,19 @@
     },
     {
         "id": "IDS_DLG_W",
-        "text": "宽度: "
+        "text": "宽度： "
     },
     {
         "id": "IDS_DLG_P",
-        "text": "周期: "
+        "text": "周期： "
     },
     {
         "id": "IDS_DLG_F",
-        "text": "频率: "
+        "text": "频率： "
     },
     {
         "id": "IDS_DLG_D",
-        "text": "占空比: "
+        "text": "占空比： "
     },
     {
         "id": "IDS_DLG_SEARCH",
@@ -485,7 +485,7 @@
     },
     {
         "id": "IDS_DLG_MATCHING_ITEMS",
-        "text": "匹配项:"
+        "text": "匹配项："
     },
     {
         "id": "IDS_DLG_OUT_OF_MEMORY",
@@ -513,31 +513,31 @@
     },
     {
         "id": "IDS_DLG_TRIGGER_POSITION",
-        "text": "触发位置: "
+        "text": "触发位置： "
     },
     {
         "id": "IDS_DLG_TOTAL_TRIGGER_STAGES",
-        "text": "总触发等级: "
+        "text": "总触发等级： "
     },
     {
         "id": "IDS_DLG_START_FLAG",
-        "text": "开始标志: "
+        "text": "开始标志： "
     },
     {
         "id": "IDS_DLG_STOP_FLAG",
-        "text": "停止标志: "
+        "text": "停止标志： "
     },
     {
         "id": "IDS_DLG_CLOCK_FLAG",
-        "text": "时钟标志: "
+        "text": "时钟标志： "
     },
     {
         "id": "IDS_DLG_DATA_CHANNEL",
-        "text": "数据通道: "
+        "text": "数据通道： "
     },
     {
         "id": "IDS_DLG_DATA_VALUE",
-        "text": "数据值: "
+        "text": "数据值： "
     },
     {
         "id": "IDS_DLG_SERIAL_TRIGGER",
@@ -597,11 +597,11 @@
     },
     {
         "id": "IDS_DLG_DECODETRACE_ERROR1",
-        "text": "错误: "
+        "text": "错误： "
     },
     {
         "id": "IDS_DLG_DECODETRACE_ERROR2",
-        "text": "错误: ..."
+        "text": "错误： ..."
     },
     {
         "id": "IDS_DLG_ADD_GROUP",
@@ -621,15 +621,15 @@
     },
     {
         "id": "IDS_DLG_DATA_SOURCE_ERROR",
-        "text": "数据源错误."
+        "text": "数据源错误。"
     },
     {
         "id": "IDS_DLG_ADD_X_CURSOR",
-        "text": "添加X光标"
+        "text": "添加 X 光标"
     },
     {
         "id": "IDS_DLG_ADD_Y_CURSOR",
-        "text": "添加Y轴光标"
+        "text": "添加 Y 轴光标"
     },
     {
         "id": "IDS_DLG_DELETE_DATA_BEFORE_CURSOR",
@@ -641,7 +641,7 @@
     },
     {
         "id": "IDS_DLG_AUTO_ROLL",
-        "text": "自动(Roll)"
+        "text": "自动（Roll）"
     },
     {
         "id": "IDS_DLG_WAITING_TRIG",
@@ -653,7 +653,7 @@
     },
     {
         "id": "IDS_DLG_TRIGGERED",
-        "text": "已触发! "
+        "text": "已触发！ "
     },
     {
         "id": "IDS_DLG_CAPTURED",
@@ -661,39 +661,39 @@
     },
     {
         "id": "IDS_DLG_WAITING_FOR_TRIGGER",
-        "text": "等待触发! "
+        "text": "等待触发！ "
     },
     {
         "id": "IDS_DLG_RISING",
-        "text": "上升沿: "
+        "text": "上升沿： "
     },
     {
         "id": "IDS_DLG_FALLING",
-        "text": "下降沿: "
+        "text": "下降沿： "
     },   
     {
         "id": "IDS_DLG_Edges_1",
-        "text": "总边沿: "
+        "text": "总边沿： "
     },
     {
         "id": "IDS_DLG_WIDTH",
-        "text": "宽度: "
+        "text": "宽度： "
     },
     {
         "id": "IDS_DLG_PERIOD",
-        "text": "周期: "
+        "text": "周期： "
     },
     {
         "id": "IDS_DLG_FREQUENCY",
-        "text": "频率: "
+        "text": "频率： "
     },
     {
         "id": "IDS_DLG_DUTY_CYCLE",
-        "text": "占空比: "
+        "text": "占空比： "
     },
     {
         "id": "IDS_DLG_DECODE_DURATION",
-        "text": "持续时间: "
+        "text": "持续时间： "
     },
     {
         "id": "IDS_DLG_COPY_ANNOTATION",
@@ -705,7 +705,7 @@
     },
     {
         "id": "IDS_DLG_SAMPLES_MEAS",
-        "text": "采样点: "
+        "text": "采样点： "
     },
     {
         "id": "IDS_DLG_TIME",
@@ -721,15 +721,15 @@
     },
     {
         "id": "IDS_DLG_TRIGGER_TIME",
-        "text": "触发时间: "
+        "text": "触发时间： "
     },
     {
         "id": "IDS_DLG_SAMPLES_CAPTURED",
-        "text": "点已采集!"
+        "text": "点已采集！"
     },
     {
         "id": "IDS_DLG_FILE_THRESHOLD",
-        "text": "阈值: "
+        "text": "阈值： "
     },
     {
         "id": "IDS_DLG_VIEW_CAPTURE",
@@ -737,7 +737,7 @@
     },
     {
         "id": "IDS_DLG_CHAN_NUM_ERR2",
-        "text": "需要两个通道的数据."
+        "text": "需要两个通道的数据。"
     },
     {
         "id": "IDS_DLG_PATH_NAME",
@@ -929,11 +929,11 @@
     },
     {
         "id": "IDS_DLG_MAX_FONT_WIDTH",
-        "text": "最大字体宽度: "
+        "text": "最大字体宽度： "
     },
     {
         "id": "IDS_DLG_MIN_FONT_WIDTH",
-        "text": "最小字体宽度: "
+        "text": "最小字体宽度： "
     },
     {
         "id": "IDS_DLG_RULER_UNITS",
@@ -1109,7 +1109,7 @@
     },
     {
         "id": "IDS_DLG_STACKING_INPUTS_OUTSIDE",
-        "text": "请先在堆叠设置中为这些输入选择其他通道: %1"
+        "text": "请先在堆叠设置中为这些输入选择其他通道：%1"
     },
     {
         "id": "IDS_DLG_STACKING_DRIFT_CORRECTION",
@@ -1165,7 +1165,7 @@
     },
     {
         "id": "IDS_DLG_CURSOR_DELTA_BAND",
-        "text": "突出显示光标对 (1-2, 3-4, ...)"
+        "text": "突出显示光标对（1-2, 3-4, ...）"
     },
     {
         "id": "IDS_DLG_TRIGGER_LINE",
