@@ -46,7 +46,12 @@ public:
                            const std::vector<LogicStackingChannel> &visible_map);
 
     uint64_t master_trigger_pos() const;
+    // What went wrong, for the popup: a correction that was skipped, a missing
+    // sync trigger or data that doesn't cover the capture. Empty if all went well.
     QString warning() const;
+    // Every message of the merge in order, the warnings and the corrections
+    // that were applied, for the log
+    QString report() const;
 
 private:
     // One analyzer's captured data; [0] is the master. For a secondary it
@@ -121,6 +126,7 @@ private:
     bool analyzer_visible(int analyzer,
                           const std::vector<LogicStackingChannel> &visible_map) const;
     void append_warning(const QString &message);
+    void append_note(const QString &message);
     void append_coverage_warnings(const std::vector<LogicStackingChannel> &visible_map);
     bool triggers_aligned(const SourceBuffer &secondary) const;
     int64_t manual_shift_samples(const SourceBuffer &secondary) const;
@@ -191,6 +197,7 @@ private:
     bool _reference_correction_ready;
     MasterReference _master_reference;
     QString _warning;
+    QString _report;
 };
 
 }

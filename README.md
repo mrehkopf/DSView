@@ -292,14 +292,19 @@ every one of them; then the offset nearest to the trigger alignment is kept.
 From there, edges are paired outwards over the whole capture, following the
 drift as it builds up.
 
-After each capture the status messages report how far each secondary was
-corrected from the trigger alignment, and the drift that was applied. A correction is skipped, and a message explains why,
-if:
+After a capture, DSView shows a message only if something went wrong. A
+correction is skipped, and the message explains why, if:
 
 - there are not enough matching edges,
 - the paired edges don't follow a consistent timing (typically more than 2
   samples off), or
 - the estimated drift is implausibly large.
+
+The message also appears when a secondary could only be aligned manually, or
+when an analyzer's data doesn't cover the whole capture after alignment (the
+rest is filled with zeros). How far each secondary was corrected from the
+trigger alignment, and the drift that was applied, are only written to the log
+(**Help → Log Options**).
 
 # Appearance
 

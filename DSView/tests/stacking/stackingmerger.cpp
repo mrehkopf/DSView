@@ -8,6 +8,7 @@
 #include "pv/data/logicsnapshot.h"
 
 #include <QRegularExpression>
+#include <QStringList>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -112,7 +113,8 @@ typedef std::vector<std::pair<int64_t, int64_t> > Errors;
 struct Result
 {
     bool merged = false;
-    QString warning;
+    QString warning;    // every message of the merge, as logged
+    QString popup;      // the problems among them, shown to the user
     // per secondary: master data edge, offset of the matching secondary edge in the merged output
     std::vector<Errors> errors;
 };
@@ -398,7 +400,19 @@ Result run(const Scenario &s)
     LogicSnapshot snapshot;
     Result result;
     result.merged = merger.complete() && merger.flush_to_snapshot(&snapshot, channel_list, visible);
-    result.warning = merger.warning();
+    result.warning = merger.report();
+    result.popup = merger.warning();
+
+    // Corrections that were applied are only logged; every other message is a problem
+    QStringList problems;
+    for (const QString &line : result.warning.split('\n')) {
+        if (!line.isEmpty() && !line.contains("reference alignment applied") &&
+            !line.contains("drift correction applied"))
+            problems.append(line);
+    }
+    check(result.popup == problems.join('\n'),
+          s.name + ": popup shows the problems only (popup: " + result.popup.toStdString() + ")");
+
     if (result.merged) {
         for (size_t k = 0; k < count; k++)
             result.errors.push_back(data_errors(snapshot.words(), visible.size(), k + 1));
@@ -459,6 +473,7 @@ Result check_aligned(const Scenario &s, int64_t tolerance = 1)
 {
     const Result r = run(s);
     check(r.merged, describe(s, r, "merge succeeds"));
+    check(r.popup.isEmpty(), describe(s, r, "no popup"));
     check(max_abs_error(r) <= tolerance, describe(s, r, "data aligned over the whole capture"));
     if (s.drift) {
         const std::vector<Secondary> secondaries = s.secondaries();
@@ -671,6 +686,7 @@ int main()
         check(r.merged, describe(s, r, "merge succeeds"));
         check(mentions(r, "reference alignment applied"), describe(s, r, "alignment applied"));
         check(!mentions(r, "drift"), describe(s, r, "no drift correction"));
+        check(r.popup.isEmpty(), describe(s, r, "no popup when the alignment was applied"));
         check(max_abs_error(r, trigger - 10000, trigger + 10000) <= 1,
               describe(s, r, "data aligned around the trigger"));
     }

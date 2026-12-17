@@ -201,6 +201,7 @@ void LogicStackingMerger::reset(const LogicStackingConfig &config,
     _reference_correction_ready = false;
     _master_reference = MasterReference();
     _warning.clear();
+    _report.clear();
 }
 
 LogicStackingMerger::SourceBuffer* LogicStackingMerger::source_for_handle(ds_device_handle handle)
@@ -315,11 +316,26 @@ QString LogicStackingMerger::warning() const
     return _warning;
 }
 
+QString LogicStackingMerger::report() const
+{
+    return _report;
+}
+
+// A problem: shown in the popup at the end of the capture, and logged
 void LogicStackingMerger::append_warning(const QString &message)
 {
     if (!_warning.isEmpty())
         _warning += "\n";
     _warning += message;
+    append_note(message);
+}
+
+// Only logged, such as a correction that was applied as expected
+void LogicStackingMerger::append_note(const QString &message)
+{
+    if (!_report.isEmpty())
+        _report += "\n";
+    _report += message;
 }
 
 uint64_t LogicStackingMerger::source_sample_count(const SourceBuffer &source) const
@@ -1090,12 +1106,12 @@ void LogicStackingMerger::apply_reference_alignment(SourceBuffer &secondary, con
     const int64_t correction = secondary.shift - previous_shift;
     const double correction_ns = _samplerate == 0 ? 0.0 :
         (double)correction * 1000000000.0 / (double)_samplerate;
-    append_warning(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_ALIGNMENT_APPLIED),
-                               "Stacking reference alignment applied: %1 corrected by %2 samples (%3 ns) from %4 reference edges."))
-                   .arg(secondary.label())
-                   .arg(correction)
-                   .arg(correction_ns, 0, 'f', 3)
-                   .arg((qulonglong)fit.inlier_count));
+    append_note(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_ALIGNMENT_APPLIED),
+                            "Stacking reference alignment applied: %1 corrected by %2 samples (%3 ns) from %4 reference edges."))
+                .arg(secondary.label())
+                .arg(correction)
+                .arg(correction_ns, 0, 'f', 3)
+                .arg((qulonglong)fit.inlier_count));
 }
 
 // Master sample where the trigger alignment holds; reference tracking starts there
@@ -1213,11 +1229,11 @@ void LogicStackingMerger::correct_secondary(SourceBuffer &secondary)
     // cannot contribute to false drift correction
 
     secondary.drift_applied = true;
-    append_warning(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_DRIFT_APPLIED),
-                               "Stacking drift correction applied: %1 drift %2 ppm from %3 reference edges."))
-                   .arg(label)
-                   .arg((double)ppm, 0, 'f', 3)
-                   .arg((qulonglong)fit.inlier_count));
+    append_note(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_DRIFT_APPLIED),
+                            "Stacking drift correction applied: %1 drift %2 ppm from %3 reference edges."))
+                .arg(label)
+                .arg((double)ppm, 0, 'f', 3)
+                .arg((qulonglong)fit.inlier_count));
 }
 
 long double LogicStackingMerger::source_for_dest(const SourceBuffer &secondary, uint64_t dest_sample) const
@@ -1345,8 +1361,8 @@ bool LogicStackingMerger::flush_to_snapshot(LogicSnapshot *snapshot,
             return false;
     }
 
-    if (!_warning.isEmpty())
-        dsv_info("%s", _warning.toLocal8Bit().constData());
+    if (!_report.isEmpty())
+        dsv_info("%s", _report.toLocal8Bit().constData());
 
     return true;
 }
