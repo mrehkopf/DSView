@@ -47,6 +47,7 @@ signals:
     void receive_data_len(quint64 len);
     void cur_snap_samplerate_changed();
     void trigger_message(int msg);
+    void delay_prop_msg(QString msg);
 };
 
 
