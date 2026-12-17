@@ -1022,8 +1022,7 @@ namespace pv
             _logic_stacking_merger.reset(new data::LogicStackingMerger());
             _logic_stacking_merger->reset(_device_agent.logic_stacking_config(),
                                          _device_agent.get_sample_limit(),
-                                         _device_agent.get_sample_rate(),
-                                         _is_instant);
+                                         _device_agent.get_sample_rate());
         }
         else{
             _logic_stacking_merger.reset();

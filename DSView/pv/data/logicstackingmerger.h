@@ -32,8 +32,7 @@ public:
 
     void reset(const LogicStackingConfig &config,
                uint64_t total_sample_count,
-               uint64_t samplerate,
-               bool instant);
+               uint64_t samplerate);
 
     bool append_logic(ds_device_handle handle, const sr_datafeed_logic &logic);
     void set_trigger(ds_device_handle handle, const ds_trigger_pos &trigger_pos);
@@ -189,7 +188,6 @@ private:
     std::vector<SourceBuffer> _sources;
     uint64_t _total_sample_count;
     uint64_t _samplerate;
-    bool _instant;
     bool _reference_correction_ready;
     MasterReference _master_reference;
     QString _warning;

@@ -1756,8 +1756,7 @@ static int start_collect_target(struct sr_dev_inst *di, const struct ds_collect_
 		di->capture_flags |= SR_DEV_CAPTURE_KEEP_FULL_LOGIC_UPLOAD;
 		ds_trigger_init();
 		ds_trigger_set_mode(SIMPLE_TRIGGER);
-		ds_trigger_set_pos(target->trigger_pos_percent != 0 || master_trigger == NULL ?
-		                   target->trigger_pos_percent : master_trigger->trigger_pos);
+		ds_trigger_set_pos(target->trigger_pos_percent);
 		ds_trigger_set_stage(0);
 		ds_trigger_set_en(1);
 		ds_trigger_probe_set(target->sync_channel, 'R', 'X');

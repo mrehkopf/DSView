@@ -90,9 +90,10 @@ struct Scenario : Secondary
     std::string name;
     Signal reference = {RandomBits, 250};
     double trigger_fraction = 0.5;
+    int64_t pre_trigger = -1;     // secondaries' pre-trigger samples; -1: 4096 + 512 per analyzer
+    int64_t extra_samples = -1;   // secondaries' samples beyond the master's; -1: 8192 + 512 per analyzer
     bool align = true;
     bool drift = true;
-    bool instant = false;
     int edge_mode = LogicStackingReferenceRising;
     int glitches = 0;             // 1-sample pulses on the master's reference only
     std::vector<int> master_inputs;
@@ -300,8 +301,8 @@ Result run(const Scenario &s)
     std::vector<long double> phase(count);
     for (size_t k = 0; k < count; k++) {
         // Later analyzers buffer a little more pre-trigger data
-        secondary_trigger[k] = master_trigger + 4096 + 512 * k;
-        secondary_samples[k] = kSamples + 8192 + 512 * k;
+        secondary_trigger[k] = master_trigger + (s.pre_trigger >= 0 ? s.pre_trigger : 4096 + 512 * (int64_t)k);
+        secondary_samples[k] = kSamples + (s.extra_samples >= 0 ? s.extra_samples : 8192 + 512 * (int64_t)k);
         rate[k] = 1.0L + secondaries[k].ppm * 1e-6L;
         const long double drawn = k == 0 ? random_phase : uniform(rng);
         phase[k] = secondaries[k].phase < 0 ? drawn : secondaries[k].phase;
@@ -356,7 +357,7 @@ Result run(const Scenario &s)
     }
 
     LogicStackingMerger merger;
-    merger.reset(config, kSamples, kSamplerate, s.instant);
+    merger.reset(config, kSamples, kSamplerate);
 
     device_channels.clear();
     {
@@ -447,11 +448,6 @@ bool mentions(const Result &r, const std::string &text)
     return r.warning.contains(QString::fromStdString(text));
 }
 
-int occurrences(const Result &r, const std::string &text)
-{
-    return r.warning.count(QString::fromStdString(text));
-}
-
 std::string describe(const Scenario &s, const Result &r, const char *what)
 {
     return s.name + ": " + what + " (max error " + std::to_string(max_abs_error(r)) +
@@ -459,7 +455,7 @@ std::string describe(const Scenario &s, const Result &r, const char *what)
 }
 
 // Every data edge of the secondary lines up with the master's copy
-void check_aligned(const Scenario &s, int64_t tolerance = 1)
+Result check_aligned(const Scenario &s, int64_t tolerance = 1)
 {
     const Result r = run(s);
     check(r.merged, describe(s, r, "merge succeeds"));
@@ -474,6 +470,7 @@ void check_aligned(const Scenario &s, int64_t tolerance = 1)
                   describe(s, r, ("drift estimate of " + label(k)).c_str()));
         }
     }
+    return r;
 }
 
 }
@@ -810,17 +807,40 @@ int main()
     }
 
     {
-        // Instant captures report the skipped trigger alignment once, not per secondary
+        // Instant captures: the master records from its first sample with its
+        // trigger disabled and still pulses trigger-out, so every secondary
+        // reports a sync trigger as in a triggered capture. On hardware the
+        // master's first sample came 12 samples (250 MHz) and 3 samples (50 MHz)
+        // after the secondary's trigger. The secondaries keep 64 samples before
+        // the trigger and record 1024 more than the master.
         Scenario s("instant capture with three secondaries");
-        s.instant = true;
+        s.trigger_fraction = 0;
+        s.pre_trigger = 64;
+        s.extra_samples = 1024;
+        s.latency = -12;
+        s.more.resize(2);
+        s.more[0].latency = -3;
+        s.more[1].latency = 8;
+        const Result r = check_aligned(s);
+        check(!mentions(r, "coverage"), describe(s, r, "secondaries cover the whole capture"));
+    }
+
+    {
+        Scenario s("instant capture, trigger alignment only");
+        s.trigger_fraction = 0;
+        s.pre_trigger = 64;
+        s.extra_samples = 1024;
+        s.ppm = 0;
+        s.phase = 0;
         s.align = false;
         s.drift = false;
         s.more.resize(2);
-        const Result r = run(s);
-        check(r.merged, describe(s, r, "merge succeeds"));
-        check(occurrences(r, "Instant capture used manual alignment only") == 1,
-              describe(s, r, "instant warning once"));
-        check(!mentions(r, "Sync trigger"), describe(s, r, "no missing trigger warning"));
+        s.more[0].ppm = 0;
+        s.more[0].phase = 0;
+        s.more[1].ppm = 0;
+        s.more[1].phase = 0;
+        const Result r = check_aligned(s, 0);
+        check(r.warning.isEmpty(), describe(s, r, "no warnings"));
     }
 
     {
@@ -832,7 +852,7 @@ int main()
         config.secondaries[0].handle = kSecondary;
         config.secondaries[1].handle = kSecondary + 1;
         LogicStackingMerger merger;
-        merger.reset(config, kSamples, kSamplerate, false);
+        merger.reset(config, kSamples, kSamplerate);
         check(!merger.mark_end(kSecondary + 2), "END from an unknown analyzer is ignored");
         merger.mark_end(kSecondary + 1);
         merger.mark_end(kMaster);
@@ -844,7 +864,7 @@ int main()
 
         // Data from a secondary alone still counts, so the merge reports the missing master
         LogicStackingMerger partial;
-        partial.reset(config, kSamples, kSamplerate, false);
+        partial.reset(config, kSamples, kSamplerate);
         std::vector<uint64_t> words(256, 0x5555555555555555ULL);
         feed(partial, kSecondary + 1, words);
         check(partial.has_samples(), "a secondary's data counts as samples");

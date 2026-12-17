@@ -416,10 +416,6 @@
         "text": "Stacking: Die Daten von %1 decken den Bereich nicht vollständig ab (Verschiebung=%2 Samples, vorhanden=%3 Samples, benötigt=[%4, %5])."
     },
     {
-        "id": "IDS_MSG_STACKING_INSTANT_MANUAL_SHIFT",
-        "text": "Sofort-Erfassung: Es wurde nur die manuelle Ausrichtung angewendet, die Ausrichtung am Triggerzeitpunkt entfällt."
-    },
-    {
         "id": "IDS_MSG_STACKING_SYNC_TRIGGER_MISSING",
         "text": "Hauptgerät und %1 haben nicht beide den Sync-Trigger gemeldet. Für %1 wurde nur die manuelle Ausrichtung angewendet."
     },
