@@ -204,6 +204,22 @@
         "text": "堆叠"
     },
     {
+        "id": "IDS_TOOLBAR_DSO_SPLIT",
+        "text": "分屏"
+    },
+    {
+        "id": "IDS_TOOLBAR_FUNCTION_HISTOGRAM",
+        "text": "直方图(&H)"
+    },
+    {
+        "id": "IDS_TOOLBAR_FUNCTION_CHMEASURE",
+        "text": "通道间测量(&C)"
+    },
+    {
+        "id": "IDS_TOOLBAR_FUNCTION_REFERENCE",
+        "text": "参考波形(&R)"
+    },
+    {
         "id": "IDS_TOOLBAR_GO_BEGIN",
         "text": "开头"
     },

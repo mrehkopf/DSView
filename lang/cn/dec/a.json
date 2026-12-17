@@ -272,6 +272,10 @@
         "text": "字大小"
     },
     {
+        "id": "dec_eeprom93xx_opt_format",
+        "text": "数据格式"
+    },
+    {
         "id": "dec_em4100_chan_data",
         "text": "数据线"
     },

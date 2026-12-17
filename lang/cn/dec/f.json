@@ -84,6 +84,10 @@
         "text": "远程使能"
     },
     {
+        "id": "dec_gpib_opt_sample_total",
+        "text": "总采样点数"
+    },
+    {
         "id": "dec_graycode_opt_edges",
         "text": "跳变沿"
     },
@@ -278,6 +282,10 @@
     {
         "id": "dec_ir_sirc_opt_polarity",
         "text": "极性"
+    },
+    {
+        "id": "dec_ir_nec_opt_extended",
+        "text": "扩展 NEC 协议"
     },
     {
         "id": "dec_jitter_chan_clk",

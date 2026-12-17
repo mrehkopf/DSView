@@ -100,6 +100,10 @@
         "text": "显示从机地址格式"
     },
     {
+        "id": "dec_1i2c_opt_gf",
+        "text": "毛刺过滤（ns）"
+    },
+    {
         "id": "dec_1spi_chan_clk",
         "text": "时钟"
     },

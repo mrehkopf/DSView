@@ -100,6 +100,22 @@
         "text": "字长"
     },
     {
+        "id": "dec_qspi_adress_mode",
+        "text": "地址模式"
+    },
+    {
+        "id": "dec_qspi_opt_frame",
+        "text": "帧解码"
+    },
+    {
+        "id": "dec_qspi_two_lines_mode",
+        "text": "双线模式"
+    },
+    {
+        "id": "dec_qspi_invalidlevel",
+        "text": "将保持的高/低电平视为无效"
+    },
+    {
         "id": "dec_rc_encode_chan_data",
         "text": "数据线"
     },
@@ -418,6 +434,10 @@
     {
         "id": "dec_timing_opt_delta",
         "text": "显示上次的增量"
+    },
+    {
+        "id": "dec_timing_opt_format",
+        "text": "时间注释格式"
     },
     {
         "id": "dec_tlc5620_chan_clk",

@@ -28,6 +28,10 @@
         "text": "信号发送"
     },
     {
+        "id": "dec_usb_request_opt_in_request_start",
+        "text": "IN 请求开始于"
+    },
+    {
         "id": "dec_wiegand_chan_d0",
         "text": "数据 0 线"
     },
