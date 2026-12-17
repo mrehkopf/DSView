@@ -424,6 +424,7 @@ namespace pv
         connect(&_event, SIGNAL(cur_snap_samplerate_changed()), this, SLOT(on_cur_snap_samplerate_changed()));
         connect(&_event, SIGNAL(receive_data_len(quint64)), this, SLOT(on_receive_data_len(quint64)));
         connect(&_event, SIGNAL(trigger_message(int)), this, SLOT(on_trigger_message(int)));
+        connect(&_event, &EventObject::delay_prop_msg, this, &MainWindow::on_delay_prop_msg_request);
 
         connect(_trigger_widget, SIGNAL(trigger_changed()), _view, SLOT(header_updated()));
 
@@ -2830,6 +2831,15 @@ namespace pv
 
     void MainWindow::delay_prop_msg(QString strMsg)
     {
+        // Callers may run on the collect thread (the stacking merger's warnings at
+        // the end of a capture). The timer can only be started on the GUI thread,
+        // so the text goes there through _event, queued from other threads.
+        _event.delay_prop_msg(strMsg);
+    }
+
+    void MainWindow::on_delay_prop_msg_request(QString strMsg)
+    {
+        // GUI thread only, like _strMsg and the timer
         _strMsg = strMsg;
         if (_strMsg != ""){
             _delay_prop_msg_timer.Start(500);

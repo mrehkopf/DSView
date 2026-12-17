@@ -133,6 +133,7 @@ private slots:
     void on_receive_data_len(quint64 len);
     void on_cur_snap_samplerate_changed();
     void on_trigger_message(int msg);
+    void on_delay_prop_msg_request(QString strMsg);
     void on_delay_prop_msg();
     void on_load_device_first();
   
