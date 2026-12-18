@@ -71,9 +71,10 @@ The executable is written to build.dir/DSView.
 On Linux, installing places DSView in <prefix>/bin (default prefix: /usr/local),
 and the firmware, demo files and translations in <prefix>/share/DSView. The
 protocol decoders go to <prefix>/share/libsigrokdecode4DSL. It also installs a
-desktop entry and the udev rule 60-dreamsourcelab.rules, which allows
-non-root users to access the hardware. After the first installation, reload
-the udev rules (or reconnect the device):
+desktop entry and the udev rule 60-dreamsourcelab.rules, which gives the
+user of the active local session access to the hardware (through the
+"uaccess" tag of systemd-logind or elogind). After the first installation,
+reload the udev rules (or reconnect the device):
  $ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 To build a Debian package instead of installing directly:

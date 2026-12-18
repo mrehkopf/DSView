@@ -1,1 +1,4 @@
+# Install as 60-dreamsourcelab.rules. TAG+="uaccess" only takes effect in a
+# file that udev reads before 73-seat-late.rules, which runs the uaccess
+# builtin for tagged devices (udev sorts file names across all rules dirs).
 SUBSYSTEM=="usb", ATTRS{idVendor}=="2a0e", TAG+="uaccess"

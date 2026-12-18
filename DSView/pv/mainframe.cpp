@@ -1221,10 +1221,10 @@ void MainFrame::show_driver_hint_once()
                        + "/installed_via_setup.marker"))
         return;
 
-    // Unlike Linux (a permission bit), Windows needs an actual WinUSB driver
-    // bound to the device before libusb can open it at all - there is no
-    // generic "any USB device just works" path. The installer sets this up
-    // automatically; the portable zip build does not.
+    // Unlike Linux (a udev rule granting access), Windows needs an actual
+    // WinUSB driver bound to the device before libusb can open it at all -
+    // there is no generic "any USB device just works" path. The installer
+    // sets this up automatically; the portable zip build does not.
     text = L_S(STR_PAGE_MSG, S_ID(IDS_MSG_DRIVER_HINT_WIN),
         "DreamSourceLab hardware needs a WinUSB driver to be recognized by "
         "Windows. If your device does not appear in the device list, install "
@@ -1252,11 +1252,14 @@ void MainFrame::show_driver_hint_once()
         + "/../share/DSView/DreamSourceLab.rules";
 
     if (QFile::exists(bundled)) {
+        // The rule must be installed as 60-dreamsourcelab.rules: its
+        // TAG+="uaccess" only works in a file that sorts before
+        // 73-seat-late.rules (see the rule file).
         text = QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_DRIVER_HINT_LINUX_BUNDLED),
             "DreamSourceLab hardware needs a udev rule granting USB access, "
             "which was not found on this system (this is normal when running "
             "the AppImage). To install it, run:\n\n"
-            "sudo cp \"%1\" /etc/udev/rules.d/ && "
+            "sudo cp \"%1\" /etc/udev/rules.d/60-dreamsourcelab.rules && "
             "sudo udevadm control --reload-rules"))
             .arg(bundled);
     } else {
@@ -1265,7 +1268,7 @@ void MainFrame::show_driver_hint_once()
             "which was not found on this system. Create "
             "/etc/udev/rules.d/60-dreamsourcelab.rules with the following "
             "line, then run 'sudo udevadm control --reload-rules':\n\n"
-            "SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"2a0e\", MODE=\"0666\"");
+            "SUBSYSTEM==\"usb\", ATTRS{idVendor}==\"2a0e\", TAG+=\"uaccess\"");
     }
 #endif
 
