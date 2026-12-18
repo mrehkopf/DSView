@@ -1009,7 +1009,7 @@
     },
     {
         "id": "IDS_DLG_BUS_SIMPLE",
-        "text": "Einfacher Trigger · hex"
+        "text": "Setzt den einfachen Trigger der Buskanäle:"
     },
     {
         "id": "IDS_DLG_BUS_STAGE",
@@ -1757,6 +1757,46 @@
     },
     {
         "id": "IDS_DLG_HEADER_KEYS",
-        "text": "Pfeil hoch und Pfeil runter wählen einen Kanal. R, F, 1, 0 und C setzen seinen Trigger: steigende Flanke, fallende Flanke, High-Pegel, Low-Pegel oder beide Flanken. X löscht ihn."
+        "text": "Pfeil hoch und Pfeil runter wählen einen Kanal. Seinen Trigger setzen R (steigende Flanke), F (fallende Flanke), 1 (High-Pegel), 0 (Low-Pegel) und C (steigende oder fallende Flanke); X löscht ihn."
+    },
+    {
+        "id": "IDS_DLG_MATCH_HELP",
+        "text": "==: Das Muster trifft zu, wenn die Kanäle es zeigen. !=: wenn nicht."
+    },
+    {
+        "id": "IDS_DLG_LOGIC_HELP",
+        "text": "Wie die beiden Muster verknüpft werden: Beide müssen zutreffen (Und) oder eines davon (Oder)."
+    },
+    {
+        "id": "IDS_DLG_COUNTER_HELP",
+        "text": "Wie viele Treffer die Stufe braucht, bevor die nächste Stufe oder der Trigger folgt."
+    },
+    {
+        "id": "IDS_DLG_CONTIGUOUS_HELP",
+        "text": "Die Treffer müssen auf aufeinanderfolgenden Samples liegen, zum Beispiel ein Pegel, der so viele Samples anhält."
+    },
+    {
+        "id": "IDS_DLG_TRIG_CLEAR_ALL",
+        "text": "Alle löschen"
+    },
+    {
+        "id": "IDS_DLG_TRIG_CLEAR_ALL_HELP",
+        "text": "Entfernt die Triggerbedingungen aller Kanäle."
+    },
+    {
+        "id": "IDS_DLG_TRIG_NONE",
+        "text": "Kein Trigger: Die Erfassung beginnt sofort."
+    },
+    {
+        "id": "IDS_DLG_TRIG_ITEM",
+        "text": "%1: %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_MORE",
+        "text": "%1 und %2 weitere"
+    },
+    {
+        "id": "IDS_DLG_TRIG_SUMMARY",
+        "text": "Trigger auf %1."
     }
 ]

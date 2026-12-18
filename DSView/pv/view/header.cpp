@@ -36,6 +36,8 @@
 #include <QScrollBar>
 #include <QKeyEvent>
 #include <QFocusEvent>
+#include <QHelpEvent>
+#include <QToolTip>
 
 #include "view.h"
 #include "trace.h"
@@ -95,8 +97,8 @@ void Header::retranslateUi()
 {
     setAccessibleName(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_NAME), "Channels"));
     setAccessibleDescription(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_KEYS),
-        "Up and Down choose a channel. R, F, 1, 0 and C set its trigger: rising edge, "
-        "falling edge, high, low or either edge. X clears it."));
+        "Up and Down choose a channel. Set its trigger with R (rising edge), F (falling edge), "
+        "1 (high), 0 (low) or C (rising or falling edge); X clears it."));
     update();
 }
 
@@ -279,6 +281,35 @@ void Header::keyPressEvent(QKeyEvent *event)
     ensure_visible(signals_[pos]);
     update();
     event->accept();
+}
+
+bool Header::event(QEvent *event)
+{
+    if (event->type() != QEvent::ToolTip)
+        return QWidget::event(event);
+
+    // The trigger glyphs name their condition and key, in the trigger dock's
+    // legend wording ("R: Rising edge").
+    const auto help = static_cast<QHelpEvent *>(event);
+    const QStringList legend = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_NOTE_LABEL),
+        "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising/Falling edge"))
+        .split(QLatin1Char('\n'));
+    const struct { LogicSignal::LogicSetRegions region; int line; } glyphs[] = {
+        {LogicSignal::POSTRIG, 3}, {LogicSignal::HIGTRIG, 2}, {LogicSignal::NEGTRIG, 4},
+        {LogicSignal::LOWTRIG, 1}, {LogicSignal::EDGTRIG, 5},
+    };
+    for (auto s : keyboard_signals()) {
+        for (const auto &g : glyphs) {
+            if (g.line < legend.size() &&
+                s->get_rect(g.region, s->get_y(), width()).contains(help->pos())) {
+                QToolTip::showText(help->globalPos(), legend.at(g.line), this);
+                return true;
+            }
+        }
+    }
+    QToolTip::hideText();
+    event->ignore();
+    return true;
 }
 
 void Header::focusInEvent(QFocusEvent *event)

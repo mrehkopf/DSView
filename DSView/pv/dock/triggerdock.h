@@ -155,6 +155,7 @@ private:
 
 private slots:
     void simple_trigger();
+    void clear_all_triggers();
     void adv_trigger();
     void serial_trigger();
     void widget_enable(int index);
@@ -176,6 +177,11 @@ private:
     bool trigger_modes_available(QString &reason) const;
     void update_mode_availability();
     void enter_adv_mode(int page);
+    // "Triggers on: ..." for the simple trigger, with Clear all.
+    void update_summary();
+    // The X/0/1/R/F/C legend, one line per code, in the UI language.
+    QStringList legend_lines() const;
+    QString legend_text() const;
     // Shows only the controls the chosen trigger type uses.
     void update_mode_sections();
     // Keeps the dock at least as wide as what it shows, so it never scrolls
@@ -198,6 +204,9 @@ private:
     QRadioButton *_serial_radioButton;
     // Why the advanced and serial triggers can't be chosen, when they can't.
     QLabel *_mode_note;
+    QWidget *_summary_row;
+    QLabel *_summary_label;
+    QPushButton *_clear_all_button;
 
     QGroupBox *_bus_group;
     DsComboBox *_bus_combo;
@@ -257,7 +266,6 @@ private:
     QLabel *_data_bits_label;
     bool    _is_serial_val_setting;
 
-    QVector <QLabel *>  _inv_exp_label_list;
     QVector <QLabel *>  _count_exp_label_list;
     QVector <QLabel *>  _contiguous_label_list;
     QVector <QLabel *>  _stage_note_label_list;

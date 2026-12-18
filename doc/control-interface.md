@@ -205,8 +205,8 @@ A pattern is an object of channel and condition, such as
 | `contiguous` | `false` | The matches must be on consecutive samples |
 
 - **`serial`:** can be selected with `mode`, but its settings can only be
-  changed in DSView's Serial Trigger tab so far. `trigger.get` reports them.
-  The serial trigger also uses the logic settings of the first stages.
+  changed on DSView's Serial Trigger page so far. `trigger.get` reports them.
+  It doesn't use the stages' patterns, logic or count.
 
 Without `mode`, `channels` selects the simple trigger and `stages` the advanced
 one. To give both, add `mode`. Changing only `position` keeps the mode.
