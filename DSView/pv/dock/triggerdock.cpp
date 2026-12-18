@@ -178,7 +178,6 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     gLayout->addWidget(_position_slider, 6, 0, 1, 3);
     gLayout->addWidget(_stages_label, 7, 0);
     gLayout->addWidget(stages_comboBox, 7, 1);
-    gLayout->addWidget(new QLabel(_widget), 7, 2);
     gLayout->setColumnStretch(2, 1);
 
     layout->addLayout(gLayout);
@@ -329,6 +328,13 @@ void TriggerDock::update_bus_metrics()
     // Two lines kept for the status, so a message doesn't push the editor
     // below down as it appears.
     _bus_status->setMinimumHeight(2 * fm.lineSpacing());
+    // The same for the trigger summary, which grows to two lines as
+    // conditions are added and would push the bus editor down.
+    // On the row: a minimum height on the wrapped label itself would make it
+    // ask for the width that fits its text into that height.
+    // Two lines plus the label's own padding (a few pixels).
+    _summary_row->setMinimumHeight(2 * QFontMetrics(_summary_label->font()).lineSpacing() + 6);
+    _summary_label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 }
 
 void TriggerDock::adv_trigger()
@@ -876,7 +882,12 @@ void TriggerDock::update_bus_status()
     set_bus_status(replaced_edges ?
         bus_text("IDS_DLG_BUS_EDGES", "Replaces %1 data-channel edge condition(s) with levels.").arg(replaced_edges) : QString(),
         warning);
-    _bus_apply->setEnabled(true);
+    // Only when the value would change the trigger: after Apply, or when the
+    // value read back is the one entered, there is nothing to apply.
+    bool changes = false;
+    for (auto it = assignments.cbegin(); it != assignments.cend(); ++it)
+        changes |= current.value(it.key(), QLatin1Char('X')) != it.value();
+    _bus_apply->setEnabled(changes);
 }
 
 void TriggerDock::apply_bus_value()
