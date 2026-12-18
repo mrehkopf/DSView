@@ -374,7 +374,8 @@ void LogicStackingMerger::append_coverage_warnings(const std::vector<LogicStacki
 
     for (size_t i = 1; i < _sources.size(); i++){
         SourceBuffer &secondary = _sources[i];
-        if (!analyzer_visible(secondary.analyzer, visible_map))
+        // A secondary that never triggered already has its own warning
+        if (!analyzer_visible(secondary.analyzer, visible_map) || never_triggered(secondary))
             continue;
 
         const uint64_t secondary_samples = source_sample_count(secondary);
@@ -412,6 +413,13 @@ bool LogicStackingMerger::triggers_aligned(const SourceBuffer &secondary) const
     return master().have_trigger && secondary.have_trigger;
 }
 
+// A secondary arms on its sync input; one that never saw the sync trigger
+// ends without data and without a trigger position
+bool LogicStackingMerger::never_triggered(const SourceBuffer &secondary) const
+{
+    return !secondary.have_trigger && source_sample_count(secondary) == 0;
+}
+
 // apply manually set shift to a secondary analyzer's samples
 int64_t LogicStackingMerger::manual_shift_samples(const SourceBuffer &secondary) const
 {
@@ -436,7 +444,7 @@ int64_t LogicStackingMerger::shift_samples(SourceBuffer &secondary)
     if (triggers_aligned(secondary)){
         secondary.shift += (int64_t)master().trigger_pos - (int64_t)secondary.trigger_pos;
     }
-    else if (!_config.reference_alignment_enabled){
+    else if (!_config.reference_alignment_enabled && !never_triggered(secondary)){
         append_warning(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_SYNC_TRIGGER_MISSING),
                                    "Sync trigger was not reported by both the master and %1. Only manual alignment applied to %1."))
                        .arg(secondary.label()));
@@ -1152,6 +1160,21 @@ void LogicStackingMerger::correct_secondary(SourceBuffer &secondary)
     secondary.drift_applied = false;
     secondary.scale = 1.0L;
 
+    const QString label = secondary.label();
+
+    // Without data there is nothing to align; the likely cause is the wiring
+    // or the choice of master, so say that instead of the missing sync trigger,
+    // reference edges and coverage that follow from it
+    const bool no_data = never_triggered(secondary);
+    if (no_data){
+        const int sync_channel = _config.secondaries[(size_t)secondary.analyzer - 1].sync_channel;
+        append_warning(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_SECONDARY_NO_DATA),
+                                   "%1 sent no data: it never saw the sync trigger. Check that %2's trigger output is wired to %1's sync input (%3), and that the master in Stacking settings is the analyzer whose trigger output is wired."))
+                       .arg(label)
+                       .arg(master().label())
+                       .arg(QString("D%1").arg(sync_channel)));
+    }
+
     const int64_t base_shift = shift_samples(secondary);
     const int64_t manual_shift = manual_shift_samples(secondary);
     update_anchor(secondary);
@@ -1159,9 +1182,13 @@ void LogicStackingMerger::correct_secondary(SourceBuffer &secondary)
     if (!_config.uses_reference())
         return;
 
-    const QString label = secondary.label();
+    // The fit still runs for its log line, which shows the empty buffer
     ReferenceFit fit;
-    if (!fit_reference_timing(secondary, base_shift - manual_shift, fit)){
+    const bool fitted = fit_reference_timing(secondary, base_shift - manual_shift, fit);
+    if (no_data)
+        return;
+
+    if (!fitted){
         if (_config.reference_alignment_enabled)
             append_warning(QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STACKING_ALIGNMENT_FAILED),
                                        "Stacking reference alignment skipped for %1: not enough matching reference edges on the selected channels."))

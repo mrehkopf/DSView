@@ -420,6 +420,10 @@
         "text": "Hauptgerät und %1 haben nicht beide den Sync-Trigger gemeldet. Für %1 wurde nur die manuelle Ausrichtung angewendet."
     },
     {
+        "id": "IDS_MSG_STACKING_SECONDARY_NO_DATA",
+        "text": "%1 hat keine Daten gesendet: Der Sync-Trigger ist dort nie eingetroffen. Prüfen Sie, ob der Trigger-Ausgang von %2 mit dem Sync-Eingang von %1 (%3) verbunden ist und ob in den Stacking-Einstellungen der Analysator als Hauptgerät gewählt ist, dessen Trigger-Ausgang angeschlossen ist."
+    },
+    {
         "id": "IDS_MSG_STACKING_REMAP_REQUIRED_LOAD",
         "text": "Die in dieser Stacking-Sitzung gespeicherten Analysatoren wurden nicht gefunden. Öffnen Sie die Stacking-Einstellungen und ordnen Sie Haupt- und Zweitgeräte neu zu, um die gespeicherte Konfiguration zu verwenden."
     },

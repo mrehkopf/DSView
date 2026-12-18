@@ -80,6 +80,8 @@ struct Secondary
     int64_t manual_shift_ps = 0;
     double phase = -1;            // secondary sample phase, random if negative
     bool unrelated = false;       // the secondary's reference carries another signal
+    bool silent = false;          // never saw the sync trigger: ends without data or a trigger
+    int sync_channel = 0;
     std::vector<int> inputs;      // captured inputs, sorted; empty for reference and data only
 };
 
@@ -352,7 +354,7 @@ Result run(const Scenario &s)
     for (size_t k = 0; k < count; k++) {
         LogicStackingSecondary secondary;
         secondary.handle = kSecondary + (ds_device_handle)k;
-        secondary.sync_channel = 0;
+        secondary.sync_channel = secondaries[k].sync_channel;
         secondary.manual_shift_ps = secondaries[k].manual_shift_ps;
         secondary.reference_channel = kReferenceChannel;
         config.secondaries.push_back(secondary);
@@ -372,6 +374,8 @@ Result run(const Scenario &s)
     for (size_t k = 0; k < count; k++) {
         const std::vector<int> inputs = secondaries[k].inputs.empty() ? default_inputs() : secondaries[k].inputs;
         device_channels[kSecondary + (ds_device_handle)k] = make_channel_list(inputs);
+        if (secondaries[k].silent)
+            continue;
         std::vector<uint64_t> secondary_words =
             sample(secondary_reference[k], data, secondary_samples[k],
                    [&](uint64_t j) { return secondary_time(k, j); }, inputs);
@@ -386,7 +390,8 @@ Result run(const Scenario &s)
     merger.mark_end(kMaster);
     for (size_t k = 0; k < count; k++) {
         trigger.real_pos = (uint32_t)secondary_trigger[k];
-        merger.set_trigger(kSecondary + (ds_device_handle)k, trigger);
+        if (!secondaries[k].silent)
+            merger.set_trigger(kSecondary + (ds_device_handle)k, trigger);
         merger.mark_end(kSecondary + (ds_device_handle)k);
     }
 
@@ -728,6 +733,57 @@ int main()
               describe(s, r, "alignment reports missing edges"));
         check(mentions(r, "drift correction skipped for A2: not enough matching reference edges"),
               describe(s, r, "drift correction reports missing edges"));
+    }
+
+    {
+        // A secondary whose sync input never saw the master's trigger-out (a
+        // miswired trigger, or the wrong analyzer chosen as master) ends
+        // without data or a trigger. One warning names the wiring to check;
+        // the empty buffer's reference edges and coverage add nothing.
+        Scenario s("secondary that never saw the sync trigger");
+        s.silent = true;
+        s.sync_channel = 31;
+        const Result r = run(s);
+        check(r.merged, describe(s, r, "merge succeeds"));
+        check(r.popup.split('\n').size() == 1, describe(s, r, "one warning"));
+        check(mentions(r, "A2 sent no data: it never saw the sync trigger"),
+              describe(s, r, "warning names the silent secondary"));
+        check(mentions(r, "A1's trigger output is wired to A2's sync input (D31)"),
+              describe(s, r, "warning names the master and the sync input"));
+        check(r.warning == r.popup, describe(s, r, "nothing else logged"));
+    }
+
+    {
+        // Trigger alignment only: no second warning about the missing sync trigger
+        Scenario s("secondary that never saw the sync trigger, trigger alignment only");
+        s.silent = true;
+        s.align = false;
+        s.drift = false;
+        const Result r = run(s);
+        check(r.merged, describe(s, r, "merge succeeds"));
+        check(r.popup.split('\n').size() == 1 && mentions(r, "A2 sent no data"),
+              describe(s, r, "only the no-data warning"));
+        check(mentions(r, "A2's sync input (D0)"), describe(s, r, "warning names the sync input"));
+    }
+
+    {
+        // The other secondaries are aligned and corrected as usual
+        Scenario s("one of three secondaries never saw the sync trigger");
+        s.latency = 4;
+        s.more.resize(2);
+        s.more[0].silent = true;
+        s.more[0].sync_channel = 30;
+        s.more[1].ppm = -40;
+        s.more[1].latency = 5;
+        const Result r = run(s);
+        check(r.merged, describe(s, r, "merge succeeds"));
+        check(r.popup.split('\n').size() == 1 &&
+              mentions(r, "A3 sent no data") && mentions(r, "A3's sync input (D30)"),
+              describe(s, r, "only A3 is reported"));
+        check(mentions(r, "drift correction applied: A2") && mentions(r, "drift correction applied: A4"),
+              describe(s, r, "A2 and A4 corrected"));
+        check(r.errors.size() == 3 && max_abs_error(r.errors[0]) <= 1 && max_abs_error(r.errors[2]) <= 1,
+              describe(s, r, "A2 and A4 aligned"));
     }
 
     {
