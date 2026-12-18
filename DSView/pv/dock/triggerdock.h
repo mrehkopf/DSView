@@ -176,6 +176,8 @@ private:
     bool trigger_modes_available(QString &reason) const;
     void update_mode_availability();
     void enter_adv_mode(int page);
+    // Shows only the controls the chosen trigger type uses.
+    void update_mode_sections();
 
     SigSession *_session;
 

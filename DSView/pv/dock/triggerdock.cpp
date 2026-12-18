@@ -174,6 +174,7 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
 
     ADD_UI(this);
     update_mode_availability();
+    update_mode_sections();
     update_view();
 }
 
@@ -246,8 +247,23 @@ void TriggerDock::simple_trigger()
     _stages_label->setDisabled(true);
     stages_comboBox->setDisabled(true);
     _adv_tabWidget->setDisabled(true);
+    update_mode_sections();
     update_bus_editor();
     update_trigger_mode();
+}
+
+void TriggerDock::update_mode_sections()
+{
+    // The simple trigger uses the position and the bus editor; the advanced
+    // trigger adds the stage count and the stage editor (the bus editor
+    // fills a stage's pattern); the serial trigger has its own editor and no
+    // use for the bus editor.
+    const bool simple = _simple_radioButton->isChecked();
+    const bool stages = _adv_radioButton->isChecked();
+    _stages_label->setVisible(stages);
+    stages_comboBox->setVisible(stages);
+    _bus_group->setVisible(simple || stages);
+    _adv_tabWidget->setVisible(!simple);
 }
 
 void TriggerDock::adv_trigger()
@@ -331,7 +347,6 @@ void TriggerDock::widget_enable(int index)
     // The stage count applies to the advanced trigger only.
     const bool stages = _adv_radioButton->isChecked();
     _stages_label->setDisabled(!stages);
-    stages_comboBox->setVisible(true);
     stages_comboBox->setDisabled(!stages);
     _adv_tabWidget->setDisabled(_simple_radioButton->isChecked());
     enable_stages = stages_comboBox->currentText().toInt();
@@ -343,6 +358,7 @@ void TriggerDock::widget_enable(int index)
     for (int i = enable_stages; i < TriggerStages; i++) {
           _stage_tabWidget->setTabEnabled(i, false);
     }
+    update_mode_sections();
     update_bus_editor();
 }
 
