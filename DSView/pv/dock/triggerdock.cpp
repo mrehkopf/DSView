@@ -36,6 +36,7 @@
 #include <QFontDatabase>
 #include <QSignalBlocker>
 #include <QScopedValueRollback>
+#include <QScrollBar>
 #include <math.h>
 #include <algorithm>
 #include <libsigrok.h>
@@ -89,6 +90,8 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _bus_group = nullptr;
     _applying_bus = false;
     this->setWidgetResizable(true);
+    // update_min_width() keeps the dock wide enough instead.
+    this->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
     _cur_ch_num = 16;
     if (_session->get_device()->have_instance()) {
@@ -236,6 +239,7 @@ void TriggerDock::retranslateUi()
     for (auto label : _pattern1_label_list)
         label->setText(bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1"));
     update_mode_availability();
+    update_min_width();
 }
 
 void TriggerDock::reStyle()
@@ -264,6 +268,29 @@ void TriggerDock::update_mode_sections()
     stages_comboBox->setVisible(stages);
     _bus_group->setVisible(simple || stages);
     _adv_tabWidget->setVisible(!simple);
+    update_min_width();
+}
+
+void TriggerDock::update_min_width()
+{
+    // UpdateFont() also runs while the dock is still being built.
+    if (!_widget->layout())
+        return;
+    _widget->layout()->activate();
+    const int scrollbar = verticalScrollBar()->sizeHint().width();
+    setMinimumWidth(_widget->minimumSizeHint().width() + scrollbar + 2 * frameWidth());
+}
+
+void TriggerDock::update_bus_metrics()
+{
+    if (!_bus_group)
+        return;
+    const QFontMetrics fm(_bus_group->font());
+    // The title sits on the frame; keep the first row clear of it.
+    _bus_group->layout()->setContentsMargins(9, fm.height() + 4, 9, 9);
+    // Two lines kept for the status, so a message doesn't push the editor
+    // below down as it appears.
+    _bus_status->setMinimumHeight(2 * fm.lineSpacing());
 }
 
 void TriggerDock::adv_trigger()
@@ -351,13 +378,17 @@ void TriggerDock::widget_enable(int index)
     _adv_tabWidget->setDisabled(_simple_radioButton->isChecked());
     enable_stages = stages_comboBox->currentText().toInt();
 
-    for (int i = 0; i < enable_stages; i++) {
-        _stage_tabWidget->setTabEnabled(i, true);
+    // Only the active stages have a tab.
+    for (int i = 0; i < TriggerStages; i++) {
+        const bool active = i < enable_stages;
+        _stage_tabWidget->setTabEnabled(i, active);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+        _stage_tabWidget->setTabVisible(i, active);
+#endif
     }
-
-    for (int i = enable_stages; i < TriggerStages; i++) {
-          _stage_tabWidget->setTabEnabled(i, false);
-    }
+    // A lowered stage count takes the stage being edited with it.
+    if (_stage_tabWidget->currentIndex() >= enable_stages)
+        _stage_tabWidget->setCurrentIndex(std::max(0, enable_stages - 1));
     update_mode_sections();
     update_bus_editor();
 }
@@ -592,6 +623,7 @@ void TriggerDock::setup_bus_editor()
         label->setWordWrap(true);
         label->setTextFormat(Qt::PlainText);
     }
+    _bus_status->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
     auto layout = new QGridLayout(_bus_group);
     layout->addWidget(_bus_combo, 0, 0, 1, 3);
@@ -609,6 +641,7 @@ void TriggerDock::setup_bus_editor()
     connect(_bus_value, SIGNAL(returnPressed()), this, SLOT(apply_bus_value()));
     connect(_bus_apply, SIGNAL(clicked()), this, SLOT(apply_bus_value()));
     connect(_bus_clear, SIGNAL(clicked()), this, SLOT(clear_bus_value()));
+    update_bus_metrics();
 }
 
 trigger::ChannelPattern TriggerDock::simple_pattern() const
@@ -741,7 +774,6 @@ void TriggerDock::set_bus_status(const QString &message, const QString &warning)
     const QString text = warning.isEmpty() || message.isEmpty() ?
         warning + message : warning + QLatin1Char('\n') + message;
     _bus_status->setText(text);
-    _bus_status->setVisible(!text.isEmpty());
 }
 
 void TriggerDock::update_bus_status()
@@ -1055,8 +1087,10 @@ void TriggerDock::setup_adv_tab()
     font.setPointSizeF(AppConfig::Instance().appOptions.fontSize);
 
     _stage_tabWidget = new QTabWidget(_widget);
-    _stage_tabWidget->setTabPosition(QTabWidget::East);
-    _stage_tabWidget->setUsesScrollButtons(false);
+    // On top, showing only the active stages (widget_enable): a tab bar down
+    // the right side was clipped by the dock and widened it.
+    _stage_tabWidget->setTabPosition(QTabWidget::North);
+    _stage_tabWidget->setUsesScrollButtons(true);
     connect(_stage_tabWidget, SIGNAL(currentChanged(int)), this, SLOT(update_bus_editor()));
 
     const QString mask = "N N N N N N N N N N N N N N N N";
@@ -1137,8 +1171,20 @@ void TriggerDock::setup_adv_tab()
         _pattern0_label_list.push_back(pattern0_label);
         _pattern1_label_list.push_back(pattern1_label);
 
+        // One column: each pattern's bit ruler, field and operators stacked,
+        // so the page is as wide as a pattern field and no wider.
+        auto add_ops = [&](QLabel *label, DsComboBox *inv, DsComboBox *logic) {
+            auto ops = new QHBoxLayout();
+            ops->addWidget(label);
+            ops->addWidget(inv);
+            if (logic)
+                ops->addWidget(logic);
+            ops->addStretch(1);
+            stage_glayout->addLayout(ops, row++, 0);
+        };
+
         row = 0;
-        stage_glayout->addWidget(pattern0_label, row++, 0, 1, 3);
+        stage_glayout->addWidget(pattern0_label, row++, 0);
         if (_cur_ch_num == 32) {
             PopupLineEdit *_value0_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
             _value0_ext32_lineEdit->setFont(font);
@@ -1165,49 +1211,49 @@ void TriggerDock::setup_adv_tab()
 
             stage_glayout->addWidget(value0_ext32_exp_label, row++, 0);
             stage_glayout->addWidget(_value0_ext32_lineEdit, row++, 0);
-            stage_glayout->addWidget(value0_exp_label, row, 0);
-            stage_glayout->addWidget(inv0_exp_label, row++, 1);
-            stage_glayout->addWidget(_value0_lineEdit, row, 0);
-            stage_glayout->addWidget(_inv0_comboBox, row, 1);
-            stage_glayout->addWidget(_logic_comboBox, row++, 2);
+            stage_glayout->addWidget(value0_exp_label, row++, 0);
+            stage_glayout->addWidget(_value0_lineEdit, row++, 0);
+            add_ops(inv0_exp_label, _inv0_comboBox, _logic_comboBox);
 
-            stage_glayout->addWidget(new QLabel(_stage_tabWidget), row++, 0);
+            stage_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
 
-            stage_glayout->addWidget(pattern1_label, row++, 0, 1, 3);
+            stage_glayout->addWidget(pattern1_label, row++, 0);
             stage_glayout->addWidget(value1_ext32_exp_label, row++, 0);
             stage_glayout->addWidget(_value1_ext32_lineEdit, row++, 0);
-            stage_glayout->addWidget(value1_exp_label, row, 0);
-            stage_glayout->addWidget(inv1_exp_label, row++, 1);
-            stage_glayout->addWidget(_value1_lineEdit, row, 0);
-            stage_glayout->addWidget(_inv1_comboBox, row++, 1);          
+            stage_glayout->addWidget(value1_exp_label, row++, 0);
+            stage_glayout->addWidget(_value1_lineEdit, row++, 0);
+            add_ops(inv1_exp_label, _inv1_comboBox, nullptr);
 
             connect(_value0_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
             connect(_value1_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
         }
         else {
-            stage_glayout->addWidget(value0_exp_label, row, 0);
-            stage_glayout->addWidget(inv0_exp_label, row++, 1);
-            stage_glayout->addWidget(_value0_lineEdit, row, 0);
-            stage_glayout->addWidget(_inv0_comboBox, row, 1);
-            stage_glayout->addWidget(_logic_comboBox, row++, 2);
+            stage_glayout->addWidget(value0_exp_label, row++, 0);
+            stage_glayout->addWidget(_value0_lineEdit, row++, 0);
+            add_ops(inv0_exp_label, _inv0_comboBox, _logic_comboBox);
 
-            stage_glayout->addWidget(new QLabel(_stage_tabWidget), row++, 0);
+            stage_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
 
-            stage_glayout->addWidget(pattern1_label, row++, 0, 1, 3);
-            stage_glayout->addWidget(value1_exp_label, row, 0);
-            stage_glayout->addWidget(inv1_exp_label, row++, 1);
-            stage_glayout->addWidget(_value1_lineEdit, row, 0);
-            stage_glayout->addWidget(_inv1_comboBox, row++, 1);
+            stage_glayout->addWidget(pattern1_label, row++, 0);
+            stage_glayout->addWidget(value1_exp_label, row++, 0);
+            stage_glayout->addWidget(_value1_lineEdit, row++, 0);
+            add_ops(inv1_exp_label, _inv1_comboBox, nullptr);
         }
 
-        stage_glayout->addWidget(new QLabel(_stage_tabWidget), row++, 0);
+        stage_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
 
         QLabel *contiguous_label = new QLabel(_stage_tabWidget);
         _contiguous_label_list.push_back(contiguous_label);
-        stage_glayout->addWidget(contiguous_label, row, 1, 1, 2);
-        stage_glayout->addWidget(_contiguous_checkbox, row++, 0, 1, 1, Qt::AlignRight);
-        stage_glayout->addWidget(count_exp_label, row, 1, 1, 2);
-        stage_glayout->addWidget(_count_spinBox, row++, 0);
+        auto contiguous_row = new QHBoxLayout();
+        contiguous_row->addWidget(_contiguous_checkbox);
+        contiguous_row->addWidget(contiguous_label);
+        contiguous_row->addStretch(1);
+        stage_glayout->addLayout(contiguous_row, row++, 0);
+        auto count_row = new QHBoxLayout();
+        count_row->addWidget(_count_spinBox);
+        count_row->addWidget(count_exp_label);
+        count_row->addStretch(1);
+        stage_glayout->addLayout(count_row, row++, 0);
 
         stage_layout->addLayout(stage_glayout);
         stage_layout->addSpacing(20);
@@ -1309,7 +1355,24 @@ void TriggerDock::setup_adv_tab()
     QGridLayout *serial_glayout = new QGridLayout();
     serial_glayout->setVerticalSpacing(5);
 
-    row = 1;
+    // One column, as on the stage page: each flag's label, bit rulers and
+    // fields stacked, so the page is as wide as a pattern field.
+    auto add_flag = [&](QLabel *label, PopupLineEdit *ext32, PopupLineEdit *field) {
+        serial_glayout->addWidget(label, row++, 0, 1, 2);
+        if (ext32) {
+            QLabel *ruler32 = new QLabel("31 --------- 24 23 ---------- 16", _serial_groupBox);
+            ruler32->setFont(font);
+            serial_glayout->addWidget(ruler32, row++, 0, 1, 2);
+            serial_glayout->addWidget(ext32, row++, 0, 1, 2);
+        }
+        QLabel *ruler = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
+        ruler->setFont(font);
+        serial_glayout->addWidget(ruler, row++, 0, 1, 2);
+        serial_glayout->addWidget(field, row++, 0, 1, 2);
+        serial_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
+    };
+
+    row = 0;
     if (_cur_ch_num == 32) {
         _serial_start_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
         _serial_start_ext32_lineEdit->setFont(font);
@@ -1335,78 +1398,22 @@ void TriggerDock::setup_adv_tab()
         connect(_serial_start_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
         connect(_serial_stop_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
         connect(_serial_edge_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-
-        QLabel *serial0_value_exp_label = new QLabel("31 --------- 24 23 ---------- 16", _serial_groupBox);
-        serial0_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial0_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_start_ext32_lineEdit, row, 1, 1, 3);
-        serial_glayout->addWidget(new QLabel(_serial_groupBox), row++, 4);
-        QLabel *serial1_value_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
-        serial1_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial1_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_start_label, row, 0);
-        serial_glayout->addWidget(_serial_start_lineEdit, row, 1, 1, 3);
-        serial_glayout->addWidget(new QLabel(_serial_groupBox), row++, 4);
-
-        serial_glayout->addWidget(new QLabel(_stage_tabWidget), row++, 0);
-
-        QLabel *serial2_value_exp_label = new QLabel("31 --------- 24 23 ---------- 16", _serial_groupBox);
-        serial2_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial2_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_stop_ext32_lineEdit, row++, 1, 1, 3);
-        QLabel *serial3_value_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
-        serial3_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial3_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_stop_label, row, 0);
-        serial_glayout->addWidget(_serial_stop_lineEdit, row++, 1, 1, 3);
-
-        serial_glayout->addWidget(new QLabel(_stage_tabWidget), row++, 0);
-
-        QLabel *serial4_value_exp_label = new QLabel("31 --------- 24 23 ---------- 16", _serial_groupBox);
-        serial4_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial4_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_edge_ext32_lineEdit, row++, 1, 1, 3);
-        QLabel *serial5_value_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
-        serial5_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial5_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_edge_label, row, 0);
-        serial_glayout->addWidget(_serial_edge_lineEdit, row++, 1, 1, 3);
     }
-    else {
-        QLabel *serial0_value_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
-        serial0_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial0_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_start_label, row, 0);
-        serial_glayout->addWidget(_serial_start_lineEdit, row, 1, 1, 3);
-        serial_glayout->addWidget(new QLabel(_serial_groupBox), row++, 4);
+    const bool ext32 = _cur_ch_num == 32;
+    add_flag(_serial_start_label, ext32 ? _serial_start_ext32_lineEdit : nullptr, _serial_start_lineEdit);
+    add_flag(_serial_stop_label, ext32 ? _serial_stop_ext32_lineEdit : nullptr, _serial_stop_lineEdit);
+    add_flag(_serial_edge_label, ext32 ? _serial_edge_ext32_lineEdit : nullptr, _serial_edge_lineEdit);
 
-        serial_glayout->addWidget(new QLabel(_stage_tabWidget), row++, 0);
-
-        QLabel *serial1_value_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
-        serial1_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial1_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_stop_label, row, 0);
-        serial_glayout->addWidget(_serial_stop_lineEdit, row++, 1, 1, 3);
-
-        serial_glayout->addWidget(new QLabel(_stage_tabWidget), row++, 0);
-
-        QLabel *serial2_value_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
-        serial2_value_exp_label->setFont(font);
-        serial_glayout->addWidget(serial2_value_exp_label, row++, 1, 1, 3);
-        serial_glayout->addWidget(_serial_edge_label, row, 0);
-        serial_glayout->addWidget(_serial_edge_lineEdit, row++, 1, 1, 3);
-    }
-
-    serial_glayout->addWidget(new QLabel(_serial_groupBox), row++, 0, 1, 5);
     serial_glayout->addWidget(_serial_data_label, row, 0);
-    serial_glayout->addWidget(_serial_data_comboBox, row++, 1);
+    serial_glayout->addWidget(_serial_data_comboBox, row++, 1, Qt::AlignLeft);
     _data_bits_label = new QLabel(_serial_groupBox);
     serial_glayout->addWidget(_data_bits_label, row, 0);
-    serial_glayout->addWidget(_serial_bits_comboBox, row++, 1);
-    serial_glayout->addWidget(_serial_value_label, row, 0);
-    serial_glayout->addWidget(_serial_value_lineEdit, row++, 1, 1, 3);
+    serial_glayout->addWidget(_serial_bits_comboBox, row++, 1, Qt::AlignLeft);
+    serial_glayout->addWidget(_serial_value_label, row++, 0, 1, 2);
+    serial_glayout->addWidget(_serial_value_lineEdit, row++, 0, 1, 2);
     serial_glayout->addWidget(_serial_hex_label, row, 0);
-    serial_glayout->addWidget(hex_wid, row++, 1, 1, 3);
+    serial_glayout->addWidget(hex_wid, row++, 1);
+    serial_glayout->setColumnStretch(1, 1);
 
     _serial_note_label = new QLabel(_serial_groupBox);
     _serial_note_label->setFont(font);
@@ -1768,16 +1775,10 @@ void TriggerDock::UpdateFont()
 
     _serial_hex_lineEdit->setFixedHeight(lineH);
 
-    int lines = 3 * 2;
-    if (_cur_ch_num == 32){
-        lines = 6 * 2;
-    }
- 
-    int pageHeight = (lineH + 15) * lines;
-    pageHeight += lineH * 10;
-    pageHeight += 250;
-  
-    _serial_groupBox->setFixedHeight(pageHeight);
+    // The serial page takes the height its one-column layout needs (it used
+    // to be a fixed estimate).
+    update_bus_metrics();
+    update_min_width();
 }
 
 } // namespace dock

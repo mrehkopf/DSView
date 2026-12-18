@@ -178,6 +178,12 @@ private:
     void enter_adv_mode(int page);
     // Shows only the controls the chosen trigger type uses.
     void update_mode_sections();
+    // Keeps the dock at least as wide as what it shows, so it never scrolls
+    // sideways (font size and language included).
+    void update_min_width();
+    // Spacing that depends on the font: the bus group's title room and its
+    // reserved status lines.
+    void update_bus_metrics();
 
     SigSession *_session;
 
