@@ -213,6 +213,9 @@ public:
   void ApplyTheme(bool applyStyleSheet = true);
 
   QColor GetStyleColor();
+  // The waveform canvas: the theme's surface, or the palette's Base in the
+  // System theme (the viewport paints with QPalette::Base).
+  QColor GetCanvasColor();
 
 public:
   AppOptions    appOptions;

@@ -264,14 +264,15 @@ void TimeBar::paintEvent(QPaintEvent*)
     // The trigger: a red line with a flag on top, as on the ruler.
     if (_view.trig_cursor_shown()) {
         const double x = time_to_x(session.get_trigger_pos() * 1.0 / rate, total);
-        p.setPen(QPen(View::Red, 1.5, Qt::SolidLine, Qt::FlatCap));
+        const QColor trig = View::TriggerColour();
+        p.setPen(QPen(trig, 1.5, Qt::SolidLine, Qt::FlatCap));
         p.drawLine(QPointF(x, 0), QPointF(x, height()));
 
         const QPointF flag[3] = {
             QPointF(x - 3.5, 0), QPointF(x + 3.5, 0), QPointF(x, 4.5)
         };
         p.setPen(Qt::NoPen);
-        p.setBrush(View::Red);
+        p.setBrush(trig);
         p.drawPolygon(flag, 3);
     }
 

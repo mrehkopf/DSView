@@ -40,6 +40,7 @@
 #include "../appcontrol.h"
 #include "../config/appconfig.h"
 #include "../ui/fn.h"
+#include "../ui/contrast.h"
 
 
 using namespace std;
@@ -112,9 +113,10 @@ QColor Ruler::GetColorByCursorOrder(int order)
     int hsv = CursorHsbColorTable[(order - 1) % CURSOR_HSB_COLOR_TABLE_LENGTH];
     QColor color;
 
-    int b = AppConfig::Instance().IsDarkStyle() ? 200 : 200;
-    color.setHsv(hsv, 200, b, 180);
-    return color;
+    // Translucent, so the waveform shows through; lighter or darker as the
+    // canvas needs, so every cursor stands out from it.
+    color.setHsv(hsv, 200, 200, 180);
+    return ui::legible_on(color, AppConfig::Instance().GetCanvasColor());
 }
 
 QColor Ruler::GetTextColorOn(const QColor &fill, const QColor &background)

@@ -47,8 +47,8 @@ QWidget
 {
     color: #c6d0f5;
     background-color: #303446;
-    selection-background-color:#8caaee;
-    selection-color: #c6d0f5;
+    selection-background-color: #8caaee;
+    selection-color: #303446;
     background-clip: border;
     image: none;
     border: 0px transparent;
@@ -75,8 +75,8 @@ QPushButton#flat{
 
 QPushButton#flat:hover
 {
-    background-color: #85c1dc;
-    color: #ca9ee6;
+    background-color: #8caaee;
+    color: #303446;
 }
 
 QCheckBox
@@ -90,7 +90,7 @@ QCheckBox
 
 QCheckBox:disabled
 {
-    color: #414559;
+    color: #737994;
 }
 
 QGroupBox::indicator
@@ -113,12 +113,12 @@ QGroupBox::indicator:unchecked:focus,
 QGroupBox::indicator:unchecked:pressed
 {
     border: none;
-    image: url(:/dark/checkbox_unchecked-hover.svg);
+    image: url(:/frappe/checkbox_unchecked-hover.svg);
 }
 
 QCheckBox::indicator:checked
 {
-    image: url(:/dark/checkbox_checked.svg);
+    image: url(:/frappe/checkbox_checked.svg);
 }
 
 QCheckBox::indicator:checked:hover,
@@ -129,19 +129,19 @@ QGroupBox::indicator:checked:focus,
 QGroupBox::indicator:checked:pressed
 {
     border: none;
-    image: url(:/dark/checkbox_checked-hover.svg);
+    image: url(:/frappe/checkbox_checked-hover.svg);
 }
 
 QCheckBox::indicator:indeterminate
 {
-    image: url(:/dark/checkbox_indeterminate.svg);
+    image: url(:/frappe/checkbox_indeterminate.svg);
 }
 
 QCheckBox::indicator:indeterminate:focus,
 QCheckBox::indicator:indeterminate:hover
 QCheckBox::indicator:indeterminate:pressed
 {
-    image: url(:/dark/checkbox_indeterminate-hover.svg);
+    image: url(:/frappe/checkbox_indeterminate-hover.svg);
 }
 
 QCheckBox::indicator:indeterminate:disabled
@@ -171,7 +171,7 @@ QRadioButton
 
 QRadioButton:disabled
 {
-    color: #414559;
+    color: #737994;
 }
 QRadioButton::indicator
 {
@@ -191,7 +191,7 @@ QRadioButton::indicator:unchecked:pressed
 {
     border: none;
     outline: none;
-    image: url(:/dark/radio_unchecked-hover.svg);
+    image: url(:/frappe/radio_unchecked-hover.svg);
 }
 
 
@@ -199,7 +199,7 @@ QRadioButton::indicator:checked
 {
     border: none;
     outline: none;
-    image: url(:/dark/radio_checked.svg);
+    image: url(:/frappe/radio_checked.svg);
 }
 
 QRadioButton::indicator:checked:hover,
@@ -208,7 +208,7 @@ QRadioButton::indicator:checked:pressed
 {
     border: none;
     outline: none;
-    image: url(:/dark/radio_checked-hover.svg);
+    image: url(:/frappe/radio_checked-hover.svg);
 }
 
 QRadioButton::indicator:checked:disabled
@@ -243,7 +243,7 @@ QMenuBar::item:pressed
 {
     border: 1px transparent;
     background-color: #8caaee;
-    color: #c6d0f5;
+    color: #303446;
     margin-bottom: -1px;
     padding-bottom: 1px;
 }
@@ -265,7 +265,7 @@ QMenu::item
 QMenu::item:selected
 {
     background-color: #8caaee;
-    color: #c6d0f5;
+    color: #303446;
 }
 
 QMenu::separator
@@ -295,12 +295,12 @@ QMenu::indicator:non-exclusive:unchecked:selected
 
 QMenu::indicator:non-exclusive:checked
 {
-    image: url(:/dark/checkbox_checked.svg);
+    image: url(:/frappe/checkbox_checked.svg);
 }
 
 QMenu::indicator:non-exclusive:checked:selected
 {
-    image: url(:/dark/checkbox_checked.svg);
+    image: url(:/frappe/checkbox_checked.svg);
 }
 
 /* exclusive indicator = radio button style indicator (see QActionGroup::setExclusive) */
@@ -316,12 +316,12 @@ QMenu::indicator:exclusive:unchecked:selected
 
 QMenu::indicator:exclusive:checked
 {
-    image: url(:/dark/radio_checked.svg);
+    image: url(:/frappe/radio_checked.svg);
 }
 
 QMenu::indicator:exclusive:checked:selected
 {
-    image: url(:/dark/radio_checked.svg);
+    image: url(:/frappe/radio_checked.svg);
 }
 
 QMenu::right-arrow
@@ -333,7 +333,7 @@ QMenu::right-arrow
 
 QWidget:disabled
 {
-    color: #414559;
+    color: #737994;
     background-color: #303446;
 }
 
@@ -647,7 +647,7 @@ QPushButton:disabled
     padding-left: 10px;
     padding-right: 10px;
     border-radius: 5px;
-    color: #414559;
+    color: #737994;
 }
 
 QPushButton:focus
@@ -705,15 +705,15 @@ QTreeView:hover
 
 QComboBox:on
 {
-    background-color: #626880;
+    background-color: #51576d;
     padding-top: 3px;
     padding-left: 4px;
-    selection-background-color: #51576d;
+    selection-background-color: #8caaee;
 }
 
 QComboBox
 {
-    selection-background-color: #85c1dc;
+    selection-background-color: #8caaee;
     background-color: #232634;
     border-style: solid;
     border: 1px solid #414559;
@@ -751,7 +751,7 @@ QComboBox::down-arrow:focus
 QAbstractSpinBox
 {
     padding: 2px;
-    border: 1px solid #737994;
+    border: 1px solid #838ba7;
     background-color: #232634;
     color: #c6d0f5;
     border-radius: 2px;
@@ -877,8 +877,8 @@ QTabBar::close-button:pressed
 
 QTabBar::tab
 {
-    color: white;
-    background-color: #85c1dc;
+    color: #303446;
+    background-color: #8caaee;
     padding: 5px;
 }
 
@@ -890,7 +890,7 @@ QTabBar::tab:!selected
 
 QTabBar::tab:disabled
 {
-    color: #414559;
+    color: #737994;
     background-color: #303446;
 }
 
@@ -1374,7 +1374,7 @@ QListView::item:pressed,
 QTreeView::item:pressed
 {
     background: #8caaee;
-    color: #c6d0f5;
+    color: #303446;
 }
 
 QTableView::item:selected:active,
@@ -1382,7 +1382,7 @@ QTreeView::item:selected:active,
 QListView::item:selected:active
 {
     background: #8caaee;
-    color: #c6d0f5;
+    color: #303446;
 }
 
 QTableView::item:hover,
@@ -1429,7 +1429,7 @@ QHeaderView::section::horizontal::only-one
 
 QHeaderView::section::horizontal
 {
-    background-color: #626880;
+    background-color: #51576d;
     border-left: transparent;
 }
 

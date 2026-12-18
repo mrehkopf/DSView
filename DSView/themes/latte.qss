@@ -44,8 +44,8 @@ QWidget
 {
     color: #4c4f69;
     background-color: #eff1f5;
-    selection-background-color:#1e66f5;
-    selection-color: #4c4f69;
+    selection-background-color: #1e66f5;
+    selection-color: #FFFFFF;
     background-clip: border;
     image: none;
     border: 0px transparent;
@@ -72,8 +72,8 @@ QPushButton#flat{
 
 QPushButton#flat:hover
 {
-    background-color: #209fb5;
-    color: #8839ef;
+    background-color: #1e66f5;
+    color: #FFFFFF;
 }
 
 QCheckBox
@@ -110,12 +110,12 @@ QGroupBox::indicator:unchecked:focus,
 QGroupBox::indicator:unchecked:pressed
 {
     border: none;
-    image: url(:/light/checkbox_unchecked-hover.svg);
+    image: url(:/latte/checkbox_unchecked-hover.svg);
 }
 
 QCheckBox::indicator:checked
 {
-    image: url(:/light/checkbox_checked.svg);
+    image: url(:/latte/checkbox_checked.svg);
 }
 
 QCheckBox::indicator:checked:hover,
@@ -126,19 +126,19 @@ QGroupBox::indicator:checked:focus,
 QGroupBox::indicator:checked:pressed
 {
     border: none;
-    image: url(:/light/checkbox_checked-hover.svg);
+    image: url(:/latte/checkbox_checked-hover.svg);
 }
 
 QCheckBox::indicator:indeterminate
 {
-    image: url(:/light/checkbox_indeterminate.svg);
+    image: url(:/latte/checkbox_indeterminate.svg);
 }
 
 QCheckBox::indicator:indeterminate:focus,
 QCheckBox::indicator:indeterminate:hover
 QCheckBox::indicator:indeterminate:pressed
 {
-    image: url(:/light/checkbox_indeterminate-hover.svg);
+    image: url(:/latte/checkbox_indeterminate-hover.svg);
 }
 
 QCheckBox::indicator:indeterminate:disabled
@@ -187,14 +187,14 @@ QRadioButton::indicator:unchecked:pressed
 {
     border: none;
     outline: none;
-    image: url(:/light/radio_unchecked-hover.svg);
+    image: url(:/latte/radio_unchecked-hover.svg);
 }
 
 QRadioButton::indicator:checked
 {
     border: none;
     outline: none;
-    image: url(:/light/radio_checked.svg);
+    image: url(:/latte/radio_checked.svg);
 }
 
 QRadioButton::indicator:checked:hover,
@@ -203,7 +203,7 @@ QRadioButton::indicator:checked:pressed
 {
     border: none;
     outline: none;
-    image: url(:/light/radio_checked-hover.svg);
+    image: url(:/latte/radio_checked-hover.svg);
 }
 
 QRadioButton::indicator:checked:disabled
@@ -238,7 +238,7 @@ QMenuBar::item:pressed
 {
     border: 1px transparent;
     background-color: #1e66f5;
-    color: #4c4f69;
+    color: #FFFFFF;
     margin-bottom: -1px;
     padding-bottom: 1px;
 }
@@ -260,7 +260,7 @@ QMenu::item
 QMenu::item:selected
 {
     background-color: #1e66f5;
-    color: #4c4f69;
+    color: #FFFFFF;
 }
 
 QMenu::separator
@@ -290,12 +290,12 @@ QMenu::indicator:non-exclusive:unchecked:selected
 
 QMenu::indicator:non-exclusive:checked
 {
-    image: url(:/light/checkbox_checked.svg);
+    image: url(:/latte/checkbox_checked.svg);
 }
 
 QMenu::indicator:non-exclusive:checked:selected
 {
-    image: url(:/light/checkbox_checked.svg);
+    image: url(:/latte/checkbox_checked.svg);
 }
 
 /* exclusive indicator = radio button style indicator (see QActionGroup::setExclusive) */
@@ -311,12 +311,12 @@ QMenu::indicator:exclusive:unchecked:selected
 
 QMenu::indicator:exclusive:checked
 {
-    image: url(:/light/radio_checked.svg);
+    image: url(:/latte/radio_checked.svg);
 }
 
 QMenu::indicator:exclusive:checked:selected
 {
-    image: url(:/light/radio_checked.svg);
+    image: url(:/latte/radio_checked.svg);
 }
 
 QMenu::right-arrow
@@ -750,6 +750,7 @@ QComboBox QAbstractItemView
     border-radius: 2px;
     border: 1px solid #4c4f69;
     selection-background-color: #1e66f5;
+    selection-color: #FFFFFF;
 }
 
 QComboBox::drop-down
@@ -905,14 +906,14 @@ QTabBar::close-button:pressed
 
 QTabBar::tab
 {
-    color: 2A2A2A;
-    background-color: #209fb5;
+    color: #FFFFFF;
+    background-color: #1e66f5;
     padding: 5px;
 }
 
 QTabBar::tab:!selected
 {
-    color: 2A2A2A;
+    color: #4c4f69;
     background-color: #eff1f5;
 }
 
@@ -1399,33 +1400,33 @@ QHeaderView
 QTableView::item:pressed
 {
     background: #1e66f5;
-    color: #4c4f69;
+    color: #FFFFFF;
 }
 
 QTableView::item:selected:active
 {
     background: #1e66f5;
-    color: #4c4f69;
+    color: #FFFFFF;
 }
 
 QTableView::item:selected:hover
 {
-    background-color: #04a5e5;
-    color: #4c4f69;
+    background-color: #1e66f5;
+    color: #FFFFFF;
 }
 
 QListView::item:pressed,
 QTreeView::item:pressed
 {
     background: #1e66f5;
-    color: #4c4f69;
+    color: #FFFFFF;
 }
 
 QTreeView::item:selected:active,
 QListView::item:selected:active
 {
     background: #1e66f5;
-    color: #4c4f69;
+    color: #FFFFFF;
 }
 
 QTableView::item:hover,
