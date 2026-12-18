@@ -76,6 +76,9 @@ TitleBar::TitleBar(bool top, QWidget *parent, ITitleParent *titleParent, bool ha
         _minimizeButton->setObjectName("MinimizeButton");
         _maximizeButton = new QToolButton(this);
         _maximizeButton->setObjectName("MaximizeButton");
+        // Window buttons stay out of the Tab order, as on native title bars.
+        _minimizeButton->setFocusPolicy(Qt::NoFocus);
+        _maximizeButton->setFocusPolicy(Qt::NoFocus);
 
         lay1->addWidget(_minimizeButton);
         lay1->addSpacing(6);
@@ -91,6 +94,7 @@ TitleBar::TitleBar(bool top, QWidget *parent, ITitleParent *titleParent, bool ha
     if (_isTop || _hasClose) {
         _closeButton= new QToolButton(this);
         _closeButton->setObjectName("CloseButton");
+        _closeButton->setFocusPolicy(Qt::NoFocus);
         lay1->addWidget(_closeButton);
         connect(_closeButton, SIGNAL( clicked()), parent, SLOT(close()));
     }

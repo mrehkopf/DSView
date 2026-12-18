@@ -80,6 +80,7 @@ QCheckBox
     color: #eff0f1;
     margin-bottom: 2px;
     opacity: 200;
+    border: 1px solid transparent;
 }
 
 QCheckBox:disabled
@@ -161,6 +162,7 @@ QRadioButton
     outline: none;
     color: #eff0f1;
     margin-bottom: 2px;
+    border: 1px solid transparent;
 }
 
 QRadioButton:disabled
@@ -341,11 +343,16 @@ QAbstractItemView
 }
 
 QTabWidget:focus,
-QCheckBox:focus,
-QRadioButton:focus,
 QSlider:focus
 {
     border: none;
+}
+
+/* Keyboard focus: an accent box around the control. */
+QCheckBox:focus,
+QRadioButton:focus
+{
+    border: 1px solid #1185D1;
 }
 
 QLineEdit
@@ -644,11 +651,6 @@ QPushButton:disabled
     color: #454545;
 }
 
-QPushButton:focus
-{
-    color: white;
-}
-
 QPushButton:pressed
 {
     background-color: #1F1F1F;
@@ -685,6 +687,14 @@ QPushButton:checked:hover
     padding-bottom: 4px;
 }
 
+/* Keyboard focus: a 2px accent ring, distinct from the 1px hover edge.
+   The padding gives up the extra pixel so the button keeps its size. */
+QPushButton:focus
+{
+    border: 2px solid #1185D1;
+    padding: 4px;
+}
+
 QComboBox:hover,
 QAbstractSpinBox:hover,
 QLineEdit:hover,
@@ -695,6 +705,23 @@ QTreeView:hover
 {
     border: 1px solid #1185D1;
     color: #eff0f1;
+}
+
+/* Keyboard focus: a 2px accent border, distinct from the 1px hover edge. */
+QComboBox:focus,
+QAbstractSpinBox:focus,
+QLineEdit:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus
+{
+    border: 2px solid #1185D1;
+    padding: 1px;
+}
+
+QSpinBox:focus,
+QDoubleSpinBox:focus
+{
+    padding-right: 0px;
 }
 
 QComboBox:on
@@ -1268,6 +1295,19 @@ QToolButton::menu-button:checked:hover
     padding-bottom: 1px;				       
 }
 
+/* Keyboard focus: an accent line along the bottom, unlike the hover band.
+   Tool buttons never take focus from a click. */
+QToolButton:focus
+{
+    background-color: QLinearGradient( x1: 0, y1: 0, x2: 0, y2: 1,
+                                       stop: 0.0 #1F1F1F, stop: 0.9 #1F1F1F,
+                                       stop: 0.95 #1185D1, stop: 1 #1185D1);
+    padding-top: 1px;
+    padding-left: 2px;
+    padding-right: 2px;
+    padding-bottom: 1px;
+}
+
 QToolButton:checked, QToolButton:pressed,
 QToolButton::menu-button:pressed {
     background-color: QLinearGradient( x1: 0, y1: 0, x2: 0, y2: 1,
@@ -1653,4 +1693,10 @@ QLineEdit#PathLine{
 }
 QTextEdit#PathLine{
     color:#eff0f1;
+}
+
+/* Keyboard focus on a tab bar: outline the current tab. */
+QTabBar::tab:selected:focus
+{
+    border: 1px solid #FFFFFF;
 }
