@@ -52,7 +52,6 @@
 #include "../deviceagent.h"
 #include "../view/logicsignal.h"
 #include "../ui/langresource.h"
-#include "../ui/msgbox.h"
 #include "../log.h"
 #include "../data/decode/annotationrestable.h"
 #include "../appcontrol.h"
@@ -105,6 +104,10 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _simple_radioButton = new QRadioButton(_widget);
     _simple_radioButton->setChecked(true);
     _adv_radioButton = new QRadioButton(_widget);
+    _serial_radioButton = new QRadioButton(_widget);
+    _mode_note = new QLabel(_widget);
+    _mode_note->setWordWrap(true);
+    _mode_note->hide();
 
     _position_label = new QLabel(_widget);
     _position_spinBox = new PopupLineEdit(_widget);
@@ -130,28 +133,34 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _adv_tabWidget->setTabPosition(QTabWidget::North);
     _adv_tabWidget->setDisabled(true);
     setup_adv_tab();
+    // The radio buttons choose the page; tabs would let viewing a page change
+    // the trigger type.
+    _adv_tabWidget->tabBar()->hide();
     setup_bus_editor();
 
     connect(_adv_tabWidget, SIGNAL(currentChanged(int)), this, SLOT(update_bus_editor()));
 
     connect(_simple_radioButton, SIGNAL(clicked()), this, SLOT(simple_trigger()));
     connect(_adv_radioButton, SIGNAL(clicked()), this, SLOT(adv_trigger()));
+    connect(_serial_radioButton, SIGNAL(clicked()), this, SLOT(serial_trigger()));
     connect(stages_comboBox, SIGNAL(currentIndexChanged(int)), this, SLOT(widget_enable(int)));
 
 
     QVBoxLayout *layout = new QVBoxLayout(_widget);
     QGridLayout *gLayout = new QGridLayout();
     gLayout->setVerticalSpacing(5);
-    gLayout->addWidget(_simple_radioButton, 0, 0);
-    gLayout->addWidget(_adv_radioButton, 1, 0);
-    gLayout->addWidget(_position_label, 2, 0);
-    gLayout->addWidget(_position_spinBox, 2, 1);
+    gLayout->addWidget(_simple_radioButton, 0, 0, 1, 3);
+    gLayout->addWidget(_adv_radioButton, 1, 0, 1, 3);
+    gLayout->addWidget(_serial_radioButton, 2, 0, 1, 3);
+    gLayout->addWidget(_mode_note, 3, 0, 1, 3);
+    gLayout->addWidget(_position_label, 4, 0);
+    gLayout->addWidget(_position_spinBox, 4, 1);
     //tr
-    gLayout->addWidget(new QLabel("%", _widget), 2, 2);
-    gLayout->addWidget(_position_slider, 3, 0, 1, 3);
-    gLayout->addWidget(_stages_label, 4, 0);
-    gLayout->addWidget(stages_comboBox, 4, 1);
-    gLayout->addWidget(new QLabel(_widget), 4, 2);
+    gLayout->addWidget(new QLabel("%", _widget), 4, 2);
+    gLayout->addWidget(_position_slider, 5, 0, 1, 3);
+    gLayout->addWidget(_stages_label, 6, 0);
+    gLayout->addWidget(stages_comboBox, 6, 1);
+    gLayout->addWidget(new QLabel(_widget), 6, 2);
     gLayout->setColumnStretch(2, 1);
 
     layout->addLayout(gLayout);
@@ -164,6 +173,7 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _widget->setObjectName("triggerWidget");
 
     ADD_UI(this);
+    update_mode_availability();
     update_view();
 }
 
@@ -187,6 +197,7 @@ void TriggerDock::retranslateUi()
     }
     _simple_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SIMPLE_TRIGGER), "Simple Trigger"));
     _adv_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ADVANCED_TRIGGER), "Advanced Trigger"));
+    _serial_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_TRIGGER), "Serial Trigger"));
     _position_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_POSITION), "Trigger Position: "));
     _stages_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TOTAL_TRIGGER_STAGES), "Total Trigger Stages: "));
     _serial_start_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_START_FLAG), "Start Flag: "));
@@ -223,6 +234,7 @@ void TriggerDock::retranslateUi()
         label->setText(bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"));
     for (auto label : _pattern1_label_list)
         label->setText(bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1"));
+    update_mode_availability();
 }
 
 void TriggerDock::reStyle()
@@ -240,37 +252,71 @@ void TriggerDock::simple_trigger()
 
 void TriggerDock::adv_trigger()
 {
-    if (_session->get_device()->is_hardware_logic()) {
-        bool stream = false;
-        _session->get_device()->get_config_bool(SR_CONF_STREAM, stream);   
-        
-        if (stream) {
-            QString strMsg(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_STREAM_NO_AD_TRIGGER),
-                                          "Stream mode doesn't support the advanced trigger!"));
-            MsgBox::Show(strMsg);
-            _simple_radioButton->setChecked(true);
-        }
-        else {
-            widget_enable(0);
-        }
-    }
-    else if (_session->get_device()->is_file()) {
-        widget_enable(0);
-    }
-    else {
-        QString strMsg(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_AD_TRIGGER_NEED_HARDWARE),
-                                      "The advanced trigger needs DSLogic hardware support!"));
-        MsgBox::Show(strMsg);
+    enter_adv_mode(StagePage);
+}
+
+void TriggerDock::serial_trigger()
+{
+    enter_adv_mode(SerialPage);
+}
+
+void TriggerDock::enter_adv_mode(int page)
+{
+    QString reason;
+    if (!trigger_modes_available(reason)) {
+        // The buttons are disabled then; this only catches a stale state.
         _simple_radioButton->setChecked(true);
+        simple_trigger();
+        return;
     }
-    update_bus_editor();
+    _adv_tabWidget->setCurrentIndex(page);
+    widget_enable(0);
     update_trigger_mode();
+}
+
+bool TriggerDock::trigger_modes_available(QString &reason) const
+{
+    const auto device = _session->get_device();
+    // A data file keeps the trigger it was saved with, to look at.
+    if (device->is_file())
+        return true;
+    if (!device->is_hardware_logic()) {
+        reason = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_MODES_NEED_DSLOGIC),
+                     "The advanced and serial triggers need a DSLogic.");
+        return false;
+    }
+    bool stream = false;
+    device->get_config_bool(SR_CONF_STREAM, stream);
+    if (stream) {
+        reason = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_MODES_NO_STREAM),
+                     "Stream mode has only the simple trigger.");
+        return false;
+    }
+    return true;
+}
+
+void TriggerDock::update_mode_availability()
+{
+    if (!_session->get_device()->have_instance())
+        return;
+    QString reason;
+    const bool available = trigger_modes_available(reason);
+    for (auto radio : {_adv_radioButton, _serial_radioButton}) {
+        radio->setEnabled(available);
+        radio->setToolTip(available ? QString() : reason);
+    }
+    _mode_note->setText(reason);
+    _mode_note->setVisible(!available);
+    if (!available && !_simple_radioButton->isChecked()) {
+        _simple_radioButton->setChecked(true);
+        simple_trigger();
+    }
 }
 
 void TriggerDock::update_trigger_mode()
 {
-    // Taken from the radio state, as adv_trigger() may fall back to the simple trigger.
-    const bool adv = _adv_radioButton->isChecked();
+    // Taken from the radio state, as enter_adv_mode() may fall back to the simple trigger.
+    const bool adv = !_simple_radioButton->isChecked();
     if (adv == _session->is_adv_trigger())
         return;
     _session->set_adv_trigger(adv);
@@ -282,10 +328,12 @@ void TriggerDock::widget_enable(int index)
     (void) index;
 
     int enable_stages;
-    _stages_label->setDisabled(false);
+    // The stage count applies to the advanced trigger only.
+    const bool stages = _adv_radioButton->isChecked();
+    _stages_label->setDisabled(!stages);
     stages_comboBox->setVisible(true);
-    stages_comboBox->setDisabled(false);
-    _adv_tabWidget->setDisabled(false);
+    stages_comboBox->setDisabled(!stages);
+    _adv_tabWidget->setDisabled(_simple_radioButton->isChecked());
     enable_stages = stages_comboBox->currentText().toInt();
 
     for (int i = 0; i < enable_stages; i++) {
@@ -330,7 +378,6 @@ void TriggerDock::device_updated()
             _session->get_device()->get_config_bool(SR_CONF_STREAM, stream);
             sample_limits = _session->get_device()->get_sample_limit();
 
-            _adv_radioButton->setEnabled(!stream);
             _position_spinBox->setEnabled(!stream);
             _position_slider->setEnabled(!stream);
 
@@ -360,6 +407,7 @@ void TriggerDock::device_updated()
         }
     }
 
+    update_mode_availability();
     this->setEnabled(_session->is_loop_mode() == false);
     update_view();
 }
@@ -375,17 +423,15 @@ bool TriggerDock::commit_trigger()
         return false;
     }
     else {
+        const bool serial = _serial_radioButton->isChecked();
         ds_trigger_set_en(true);
-        if (_adv_tabWidget->currentIndex() == 0)
-            ds_trigger_set_mode(ADV_TRIGGER);
-        else if (_adv_tabWidget->currentIndex() == 1)
-            ds_trigger_set_mode(SERIAL_TRIGGER);
+        ds_trigger_set_mode(serial ? SERIAL_TRIGGER : ADV_TRIGGER);
 
-        // trigger stage update
-        ds_trigger_set_stage(stages_comboBox->currentText().toInt() - 1);
+        // trigger stage update; the stage count is the advanced trigger's
+        ds_trigger_set_stage(serial ? 0 : stages_comboBox->currentText().toInt() - 1);
 
         // trigger value update
-        if (_adv_tabWidget->currentIndex() == 0) {
+        if (!serial) {
             for (int i = 0; i < stages_comboBox->currentText().toInt(); i++) {
                 QString value0_str, value1_str;
                 if (_cur_ch_num == 32) {
@@ -398,18 +444,23 @@ bool TriggerDock::commit_trigger()
                 ds_trigger_stage_set_value(i, _cur_ch_num, value0_str.toLocal8Bit().data(),
                                                            value1_str.toLocal8Bit().data());
             }
-        } else if(_adv_tabWidget->currentIndex() == 1){
+        } else {
+            // The serial trigger's settings are its own: the second pattern of
+            // its clock and data stages is don't care, which is what reading
+            // an untouched stage editor gave before. Stage edits used to leak
+            // into it.
+            const QString dont_care = "X X X X X X X X X X X X X X X X";
             QString start_str, stop_str, edge_str, comp_str;
             if (_cur_ch_num == 32) {
                 start_str = _serial_start_ext32_lineEdit->text() + " " + _serial_start_lineEdit->text();
                 stop_str = _serial_stop_ext32_lineEdit->text() + " " + _serial_stop_lineEdit->text();
                 edge_str = _serial_edge_ext32_lineEdit->text() + " " + _serial_edge_lineEdit->text();
-                comp_str = _value1_ext32_lineEdit_list.at(1)->text() + " " + _value1_lineEdit_list.at(1)->text();
+                comp_str = dont_care + " " + dont_care;
             } else {
                 start_str = _serial_start_lineEdit->text();
                 stop_str = _serial_stop_lineEdit->text();
                 edge_str = _serial_edge_lineEdit->text();
-                comp_str = _value1_lineEdit_list.at(1)->text();
+                comp_str = dont_care;
             }
             ds_trigger_stage_set_value(0, _cur_ch_num, start_str.toLocal8Bit().data(),
                                                        stop_str.toLocal8Bit().data());
@@ -433,11 +484,17 @@ bool TriggerDock::commit_trigger()
                                  channel_ext32.toLocal8Bit().data());
             ds_trigger_stage_set_value(STriggerDataStage, TriggerProbes,
                                  _serial_value_lineEdit->text().toLocal8Bit().data(),
-                                 _value1_lineEdit_list.at(3)->text().toLocal8Bit().data());
+                                 dont_care.toLocal8Bit().data());
         }
 
-        // trigger logic update
-        for (int i = 0; i < stages_comboBox->currentText().toInt(); i++) {
+        // trigger logic update; the serial trigger uses one stage with the
+        // editor's defaults (And, not contiguous, no inversion)
+        const int logic_stages = serial ? 1 : stages_comboBox->currentText().toInt();
+        if (serial) {
+            ds_trigger_stage_set_logic(0, TriggerProbes, 1);
+            ds_trigger_stage_set_inv(0, TriggerProbes, 0, 0);
+        }
+        for (int i = 0; !serial && i < logic_stages; i++) {
             const char logic = (_contiguous_checkbox_list.at(i)->isChecked() << 1) +
                                _logic_comboBox_list.at(i)->currentIndex();
             ds_trigger_stage_set_logic(i, TriggerProbes,
@@ -445,20 +502,20 @@ bool TriggerDock::commit_trigger()
         }
 
         // trigger inv update
-        for (int i = 0; i < stages_comboBox->currentText().toInt(); i++) {
+        for (int i = 0; !serial && i < logic_stages; i++) {
             ds_trigger_stage_set_inv(i, TriggerProbes,
                                  _inv0_comboBox_list.at(i)->currentIndex(),
                                  _inv1_comboBox_list.at(i)->currentIndex());
         }
 
         // trigger count update
-        if (_adv_tabWidget->currentIndex() == 0) {
+        if (!serial) {
             for (int i = 0; i < stages_comboBox->currentText().toInt(); i++) {
                 ds_trigger_stage_set_count(i, TriggerProbes,
                                            _count_spinBox_list.at(i)->value(),
                                            0);
             }
-        } else if(_adv_tabWidget->currentIndex() == 1){
+        } else {
             ds_trigger_stage_set_count(1, TriggerProbes,
                                        1,
                                        0);
@@ -627,7 +684,7 @@ void TriggerDock::update_bus_editor()
 
     const bool simple = _simple_radioButton->isChecked();
     const int stage = _stage_tabWidget->currentIndex();
-    const bool stage_active = _adv_tabWidget->currentIndex() == 0 &&
+    const bool stage_active = _adv_radioButton->isChecked() &&
         stage >= 0 && stage <= stages_comboBox->currentIndex();
     const bool idle = !_session->is_working() && !_session->is_loop_mode();
     const bool enabled = idle && _session->get_device()->get_work_mode() == LOGIC &&
@@ -791,7 +848,7 @@ void TriggerDock::change_bus_pattern(bool clear)
             }
         } else {
             const int stage = _stage_tabWidget->currentIndex();
-            if (_adv_tabWidget->currentIndex() != 0 || stage < 0 ||
+            if (!_adv_radioButton->isChecked() || stage < 0 ||
                 stage > stages_comboBox->currentIndex())
                 return;
             const bool second = _bus_pattern_combo->currentIndex() == 1;
@@ -821,10 +878,12 @@ void TriggerDock::on_simple_trigger_changed()
 QJsonObject TriggerDock::get_session()
 {
     QJsonObject trigSes;
-    trigSes["advTriggerMode"] = _adv_radioButton->isChecked();
+    // Advanced and serial are both "advTriggerMode", told apart by the page,
+    // as before there was a serial button.
+    trigSes["advTriggerMode"] = !_simple_radioButton->isChecked();
     trigSes["triggerPos"] = _position_slider->value();
     trigSes["triggerStages"] = stages_comboBox->currentIndex();
-    trigSes["triggerTab"] = _adv_tabWidget->currentIndex();
+    trigSes["triggerTab"] = _serial_radioButton->isChecked() ? int(SerialPage) : int(StagePage);
 
     for (int i = 0; i < stages_comboBox->count(); i++) {
         QString value0_str = "stageTriggerValue0" + QString::number(i);
@@ -874,11 +933,14 @@ void TriggerDock::set_session(QJsonObject ses)
 {
     _position_slider->setValue(ses["triggerPos"].toDouble());
     stages_comboBox->setCurrentIndex(ses["triggerStages"].toDouble());
-    _adv_tabWidget->setCurrentIndex(ses["triggerTab"].toDouble());
-    if (ses["advTriggerMode"].toBool())
-        _adv_radioButton->click();
-    else
+    // click() does nothing on a disabled button, so a session from a DSLogic
+    // keeps the simple trigger on a device without the other ones.
+    if (!ses["advTriggerMode"].toBool())
         _simple_radioButton->click();
+    else if (ses["triggerTab"].toInt() == SerialPage)
+        _serial_radioButton->click();
+    else
+        _adv_radioButton->click();
 
     for (int i = 0; i < stages_comboBox->count(); i++) {
         QString value0_str = "stageTriggerValue0" + QString::number(i);
@@ -1510,7 +1572,7 @@ TriggerDock::ControlTrigger TriggerDock::control_trigger() const
     if (_simple_radioButton->isChecked())
         t.mode = SIMPLE_TRIGGER;
     else
-        t.mode = _adv_tabWidget->currentIndex() == 1 ? SERIAL_TRIGGER : ADV_TRIGGER;
+        t.mode = _serial_radioButton->isChecked() ? SERIAL_TRIGGER : ADV_TRIGGER;
 
     t.position = _position_slider->value();
     t.simple = conditions_only(simple_pattern());
@@ -1598,15 +1660,15 @@ void TriggerDock::set_control_mode(int mode)
 {
     {
         const QScopedValueRollback<bool> applying(_applying_bus, true);
-        // Not click(): adv_trigger() may show a message box. The caller has
-        // checked advanced_available().
+        // The caller has checked advanced_available().
         if (mode == SIMPLE_TRIGGER) {
             _simple_radioButton->setChecked(true);
             simple_trigger();
         }
         else {
-            _adv_tabWidget->setCurrentIndex(mode == SERIAL_TRIGGER ? 1 : 0);
-            _adv_radioButton->setChecked(true);
+            const bool serial = mode == SERIAL_TRIGGER;
+            (serial ? _serial_radioButton : _adv_radioButton)->setChecked(true);
+            _adv_tabWidget->setCurrentIndex(serial ? SerialPage : StagePage);
             widget_enable(0);
             update_trigger_mode();
         }

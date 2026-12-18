@@ -1742,5 +1742,21 @@
     {
         "id": "IDS_DLG_TIME_ORIGIN_START",
         "text": "Capture start"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NEED_DSLOGIC",
+        "text": "The advanced and serial triggers need a DSLogic."
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NO_STREAM",
+        "text": "Stream mode has only the simple trigger."
+    },
+    {
+        "id": "IDS_DLG_HEADER_NAME",
+        "text": "Channels"
+    },
+    {
+        "id": "IDS_DLG_HEADER_KEYS",
+        "text": "Up and Down choose a channel. R, F, 1, 0 and C set its trigger: rising edge, falling edge, high, low or either edge. X clears it."
     }
 ]

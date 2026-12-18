@@ -156,6 +156,7 @@ private:
 private slots:
     void simple_trigger();
     void adv_trigger();
+    void serial_trigger();
     void widget_enable(int index);
     void value_changed();
     void on_hex_checkbox_click(bool ck);
@@ -168,13 +169,27 @@ private slots:
     void on_simple_trigger_changed();
 
 private:
+    enum AdvPage { StagePage = 0, SerialPage = 1 };
+
+    // Whether the advanced and serial triggers can be used with the current
+    // device; if not, reason says why, in the UI language.
+    bool trigger_modes_available(QString &reason) const;
+    void update_mode_availability();
+    void enter_adv_mode(int page);
+
     SigSession *_session;
 
     int _cur_ch_num;
     QWidget *_widget;
 
+    // The trigger type: simple, advanced (stages) or serial. The advanced
+    // and serial editors are the two pages of _adv_tabWidget, and these
+    // buttons pick the page, so the type is always the one chosen here.
     QRadioButton *_simple_radioButton;
     QRadioButton *_adv_radioButton;
+    QRadioButton *_serial_radioButton;
+    // Why the advanced and serial triggers can't be chosen, when they can't.
+    QLabel *_mode_note;
 
     QGroupBox *_bus_group;
     DsComboBox *_bus_combo;

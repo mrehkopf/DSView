@@ -1742,5 +1742,21 @@
     {
         "id": "IDS_DLG_TIME_ORIGIN_START",
         "text": "Erfassungsbeginn"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NEED_DSLOGIC",
+        "text": "Der erweiterte und der serielle Trigger brauchen einen DSLogic."
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NO_STREAM",
+        "text": "Im Stream-Modus gibt es nur den einfachen Trigger."
+    },
+    {
+        "id": "IDS_DLG_HEADER_NAME",
+        "text": "Kanäle"
+    },
+    {
+        "id": "IDS_DLG_HEADER_KEYS",
+        "text": "Pfeil hoch und Pfeil runter wählen einen Kanal. R, F, 1, 0 und C setzen seinen Trigger: steigende Flanke, fallende Flanke, High-Pegel, Low-Pegel oder beide Flanken. X löscht ihn."
     }
 ]

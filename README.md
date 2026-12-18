@@ -19,6 +19,12 @@ includes the Qt 6 port and the UI and driver improvements from
   [Logic stacking](#logic-stacking)).
 - **Parallel bus trigger entry:** set the trigger to a hexadecimal value of a
   configured Parallel decoder bus. See [doc/parallel-trigger.md](doc/parallel-trigger.md).
+- **Trigger types and keys:** the trigger dock offers Simple, Advanced and
+  Serial as three choices, so the trigger type no longer depends on which tab
+  is showing. Types the device can't use are disabled, with the reason below
+  them. With the channel headers focused (Tab), Up and Down choose a channel,
+  and R, F, 1, 0 and C set its trigger: rising edge, falling edge, high, low
+  or either edge. X clears it.
 - **Search:** find events and states in the captured data with conditions on
   what happens before, after or during them: bus values in hex or binary with
   don't-care bits and edges, comparisons and ranges, pulse widths, absence of
