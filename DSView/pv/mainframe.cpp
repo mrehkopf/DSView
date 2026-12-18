@@ -1254,12 +1254,14 @@ void MainFrame::show_driver_hint_once()
     if (QFile::exists(bundled)) {
         // The rule must be installed as 60-dreamsourcelab.rules: its
         // TAG+="uaccess" only works in a file that sorts before
-        // 73-seat-late.rules (see the rule file).
+        // 73-seat-late.rules (see the rule file). And the shell, not sudo,
+        // opens the bundled file: root can't read the AppImage's FUSE
+        // mount, which is mounted without allow_other.
         text = QString(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_DRIVER_HINT_LINUX_BUNDLED),
             "DreamSourceLab hardware needs a udev rule granting USB access, "
             "which was not found on this system (this is normal when running "
             "the AppImage). To install it, run:\n\n"
-            "sudo cp \"%1\" /etc/udev/rules.d/60-dreamsourcelab.rules && "
+            "sudo tee /etc/udev/rules.d/60-dreamsourcelab.rules < \"%1\" && "
             "sudo udevadm control --reload-rules"))
             .arg(bundled);
     } else {

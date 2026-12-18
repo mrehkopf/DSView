@@ -476,7 +476,7 @@
     },
     {
         "id": "IDS_MSG_DRIVER_HINT_LINUX_BUNDLED",
-        "text": "DreamSourceLab 硬件需要一条授予 USB 访问权限的 udev 规则，但本系统中未找到该规则（运行 AppImage 时属于正常情况）。要安装该规则，请运行：\n\nsudo cp \"%1\" /etc/udev/rules.d/60-dreamsourcelab.rules && sudo udevadm control --reload-rules"
+        "text": "DreamSourceLab 硬件需要一条授予 USB 访问权限的 udev 规则，但本系统中未找到该规则（运行 AppImage 时属于正常情况）。要安装该规则，请运行：\n\nsudo tee /etc/udev/rules.d/60-dreamsourcelab.rules < \"%1\" && sudo udevadm control --reload-rules"
     },
     {
         "id": "IDS_MSG_IDENTIFY_FAILED",
