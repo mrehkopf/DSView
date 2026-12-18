@@ -269,6 +269,8 @@ private:
     QVector <QLabel *>  _count_exp_label_list;
     QVector <QLabel *>  _contiguous_label_list;
     QVector <QLabel *>  _stage_note_label_list;
+    // Pattern fields, bit rulers and legends: all in the fixed-width font.
+    QVector <QWidget *> _fixed_font_widgets;
 
 };
 

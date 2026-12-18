@@ -1218,6 +1218,7 @@ void TriggerDock::setup_adv_tab()
 
     _value0_ext32_lineEdit_list.clear();
     _value1_ext32_lineEdit_list.clear();
+    _fixed_font_widgets.clear();
 
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     font.setPointSizeF(AppConfig::Instance().appOptions.fontSize);
@@ -1242,6 +1243,7 @@ void TriggerDock::setup_adv_tab()
 
         PopupLineEdit *_value0_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
         _value0_lineEdit->setFont(font);
+        _fixed_font_widgets.push_back(_value0_lineEdit);
         _value0_lineEdit->setValidator(value_validator);
         _value0_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
         _value0_lineEdit->setInputMask(mask);
@@ -1260,6 +1262,7 @@ void TriggerDock::setup_adv_tab()
 
         PopupLineEdit *_value1_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
         _value1_lineEdit->setFont(font);
+        _fixed_font_widgets.push_back(_value1_lineEdit);
         _value1_lineEdit->setValidator(value_validator);
         _value1_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
         _value1_lineEdit->setInputMask(mask);
@@ -1282,10 +1285,12 @@ void TriggerDock::setup_adv_tab()
         QCheckBox *_contiguous_checkbox = new QCheckBox(_stage_tabWidget);
         _contiguous_checkbox_list.push_back(_contiguous_checkbox);
 
-        QLabel *value0_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _stage_tabWidget);
+        QLabel *value0_exp_label = new QLabel("15 ---------- 8 7 ----------- 0", _stage_tabWidget);
         value0_exp_label->setFont(font);
-        QLabel *value1_exp_label = new QLabel("15 ---------- 8 7 ----------- 0 ", _stage_tabWidget);
+        _fixed_font_widgets.push_back(value0_exp_label);
+        QLabel *value1_exp_label = new QLabel("15 ---------- 8 7 ----------- 0", _stage_tabWidget);
         value1_exp_label->setFont(font);
+        _fixed_font_widgets.push_back(value1_exp_label);
 
         QLabel *count_exp_label = new QLabel(_stage_tabWidget);
         _count_exp_label_list.push_back(count_exp_label);
@@ -1319,6 +1324,7 @@ void TriggerDock::setup_adv_tab()
         if (_cur_ch_num == 32) {
             PopupLineEdit *_value0_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
             _value0_ext32_lineEdit->setFont(font);
+            _fixed_font_widgets.push_back(_value0_ext32_lineEdit);
             _value0_ext32_lineEdit->setValidator(value_validator);
             _value0_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
             _value0_ext32_lineEdit->setInputMask(mask);
@@ -1327,6 +1333,7 @@ void TriggerDock::setup_adv_tab()
 
             PopupLineEdit *_value1_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
             _value1_ext32_lineEdit->setFont(font);
+            _fixed_font_widgets.push_back(_value1_ext32_lineEdit);
             _value1_ext32_lineEdit->setValidator(value_validator);
             _value1_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
             _value1_ext32_lineEdit->setInputMask(mask);
@@ -1335,10 +1342,12 @@ void TriggerDock::setup_adv_tab()
             connect(_value0_ext32_lineEdit, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
             connect(_value1_ext32_lineEdit, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
 
-            QLabel *value0_ext32_exp_label = new QLabel("31 --------- 24 23 ---------- 16", _stage_tabWidget);
+            QLabel *value0_ext32_exp_label = new QLabel("31 --------- 24 23 --------- 16", _stage_tabWidget);
             value0_ext32_exp_label->setFont(font);
-            QLabel *value1_ext32_exp_label = new QLabel("31 --------- 24 23 ---------- 16", _stage_tabWidget);
+            _fixed_font_widgets.push_back(value0_ext32_exp_label);
+            QLabel *value1_ext32_exp_label = new QLabel("31 --------- 24 23 --------- 16", _stage_tabWidget);
             value1_ext32_exp_label->setFont(font);
+            _fixed_font_widgets.push_back(value1_ext32_exp_label);
 
             stage_glayout->addWidget(value0_ext32_exp_label, row++, 0);
             stage_glayout->addWidget(_value0_ext32_lineEdit, row++, 0);
@@ -1389,6 +1398,7 @@ void TriggerDock::setup_adv_tab()
         // The legend first, where the codes are typed.
         QLabel *stage_note_label = new QLabel(_stage_tabWidget);
         stage_note_label->setFont(font);
+        _fixed_font_widgets.push_back(stage_note_label);
         stage_note_label->setTextFormat(Qt::PlainText);
         // Dark and Frappé paint any QFrame 3px high or wide grey (a separator
         // rule); a label laid out hidden can match it.
@@ -1418,6 +1428,7 @@ void TriggerDock::setup_adv_tab()
     _serial_start_label = new QLabel(_serial_groupBox);
     _serial_start_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
     _serial_start_lineEdit->setFont(font);
+    _fixed_font_widgets.push_back(_serial_start_lineEdit);
     _serial_start_lineEdit->setValidator(value_validator);
     _serial_start_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
     _serial_start_lineEdit->setInputMask(mask);
@@ -1426,6 +1437,7 @@ void TriggerDock::setup_adv_tab()
     _serial_stop_label = new QLabel(_serial_groupBox);
     _serial_stop_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
     _serial_stop_lineEdit->setFont(font);
+    _fixed_font_widgets.push_back(_serial_stop_lineEdit);
     _serial_stop_lineEdit->setValidator(value_validator);
     _serial_stop_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
     _serial_stop_lineEdit->setInputMask(mask);
@@ -1434,6 +1446,7 @@ void TriggerDock::setup_adv_tab()
     _serial_edge_label = new QLabel(_serial_groupBox);
     _serial_edge_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
     _serial_edge_lineEdit->setFont(font);
+    _fixed_font_widgets.push_back(_serial_edge_lineEdit);
     _serial_edge_lineEdit->setValidator(value_validator);
     _serial_edge_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
     _serial_edge_lineEdit->setInputMask(mask);
@@ -1449,6 +1462,7 @@ void TriggerDock::setup_adv_tab()
     _serial_value_label = new QLabel(_serial_groupBox);
     _serial_value_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
     _serial_value_lineEdit->setFont(font);
+    _fixed_font_widgets.push_back(_serial_value_lineEdit);
     _serial_value_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
     _serial_value_lineEdit->setInputMask(mask);
     _serial_value_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
@@ -1497,13 +1511,15 @@ void TriggerDock::setup_adv_tab()
     auto add_flag = [&](QLabel *label, PopupLineEdit *ext32, PopupLineEdit *field) {
         serial_glayout->addWidget(label, row++, 0, 1, 2);
         if (ext32) {
-            QLabel *ruler32 = new QLabel("31 --------- 24 23 ---------- 16", _serial_groupBox);
+            QLabel *ruler32 = new QLabel("31 --------- 24 23 --------- 16", _serial_groupBox);
             ruler32->setFont(font);
+            _fixed_font_widgets.push_back(ruler32);
             serial_glayout->addWidget(ruler32, row++, 0, 1, 2);
             serial_glayout->addWidget(ext32, row++, 0, 1, 2);
         }
-        QLabel *ruler = new QLabel("15 ---------- 8 7 ----------- 0 ", _serial_groupBox);
+        QLabel *ruler = new QLabel("15 ---------- 8 7 ----------- 0", _serial_groupBox);
         ruler->setFont(font);
+        _fixed_font_widgets.push_back(ruler);
         serial_glayout->addWidget(ruler, row++, 0, 1, 2);
         serial_glayout->addWidget(field, row++, 0, 1, 2);
         serial_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
@@ -1513,6 +1529,7 @@ void TriggerDock::setup_adv_tab()
     if (_cur_ch_num == 32) {
         _serial_start_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
         _serial_start_ext32_lineEdit->setFont(font);
+        _fixed_font_widgets.push_back(_serial_start_ext32_lineEdit);
         _serial_start_ext32_lineEdit->setValidator(value_validator);
         _serial_start_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
         _serial_start_ext32_lineEdit->setInputMask(mask);
@@ -1520,6 +1537,7 @@ void TriggerDock::setup_adv_tab()
 
         _serial_stop_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
         _serial_stop_ext32_lineEdit->setFont(font);
+        _fixed_font_widgets.push_back(_serial_stop_ext32_lineEdit);
         _serial_stop_ext32_lineEdit->setValidator(value_validator);
         _serial_stop_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
         _serial_stop_ext32_lineEdit->setInputMask(mask);
@@ -1527,6 +1545,7 @@ void TriggerDock::setup_adv_tab()
 
         _serial_edge_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
         _serial_edge_ext32_lineEdit->setFont(font);
+        _fixed_font_widgets.push_back(_serial_edge_ext32_lineEdit);
         _serial_edge_ext32_lineEdit->setValidator(value_validator);
         _serial_edge_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
         _serial_edge_ext32_lineEdit->setInputMask(mask);
@@ -1554,6 +1573,7 @@ void TriggerDock::setup_adv_tab()
 
     _serial_note_label = new QLabel(_serial_groupBox);
     _serial_note_label->setFont(font);
+    _fixed_font_widgets.push_back(_serial_note_label);
     _serial_note_label->setTextFormat(Qt::PlainText);
     _serial_note_label->setStyleSheet("QLabel { background: transparent; }");
 
@@ -1894,9 +1914,22 @@ void TriggerDock::UpdateFont()
     _adv_tabWidget->widget(1)->setFont(font);
     _adv_tabWidget->tabBar()->setFont(font);
 
-    QFont font2 = this->font();
-    font2.setPointSizeF(AppConfig::Instance().appOptions.fontSize);
-    QFontMetrics fm(font2);  
+    // The patterns, their bit rulers and the legend share one fixed-width
+    // font, so the rulers' numbers stand over their bits. The family is set
+    // outright: a copy of the system font claims none of its attributes, and
+    // the pages' font set just above would replace it.
+    QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    if (!QFontInfo(fixed).fixedPitch()) {
+        // Without a desktop platform theme Qt's "fixed" font is the default
+        // one, which isn't; ask for any monospaced face instead.
+        fixed = QFont(QStringLiteral("monospace"));
+        fixed.setStyleHint(QFont::TypeWriter);
+    }
+    fixed.setFamily(QFontInfo(fixed).family());
+    fixed.setFixedPitch(true);
+    fixed.setPointSizeF(AppConfig::Instance().appOptions.fontSize);
+    for (auto w : _fixed_font_widgets)
+        w->setFont(fixed);
 
     auto edits = this->findChildren<PopupLineEdit*>();
     int lineH = 30;
@@ -1905,7 +1938,7 @@ void TriggerDock::UpdateFont()
     { 
         if (o != _serial_hex_lineEdit && o->text() != "")
         { 
-            QRect rc = fm.boundingRect(o->text());
+            QRect rc = o->fontMetrics().boundingRect(o->text());
             QSize size(rc.width() + 20, rc.height() + 6); 
             o->setMinimumSize(size);
             lineH = size.height();
