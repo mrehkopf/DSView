@@ -1205,6 +1205,11 @@ void MainFrame::show_doc()
 
 void MainFrame::show_driver_hint_once()
 {
+#ifdef Q_OS_DARWIN
+    // libusb opens the devices on macOS as they are: no driver or rule needed.
+    return;
+#endif
+
     AppConfig &app = AppConfig::Instance();
     if (!app.userHistory.showDriverHint)
         return;
