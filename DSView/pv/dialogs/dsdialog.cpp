@@ -73,7 +73,7 @@ DSDialog::DSDialog(QWidget *parent, bool hasClose, bool bBaseButton) :
     m_callback = NULL; 
     _clickYes = false;
     
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
     if (AppConfig::Instance().IsSystemStyle()){
         setWindowFlags(Qt::Dialog);
     }

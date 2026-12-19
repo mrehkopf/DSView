@@ -574,15 +574,20 @@ namespace pv
 
             if (mode == LOGIC)
             {
-#if defined(__x86_64__) || defined(_M_X64)
-                sw_depth = LogicMaxSWDepth64;
-#elif defined(__i386) || defined(_M_IX86)
-                int ch_num = _session->get_ch_num(SR_CHANNEL_LOGIC);
-                if (ch_num <= 0)
-                    sw_depth = LogicMaxSWDepth32;
+                // By pointer size, not CPU: an x86-only test left arm64
+                // (Apple Silicon, Raspberry Pi) with an uninitialized depth.
+                if (sizeof(void *) >= 8)
+                {
+                    sw_depth = LogicMaxSWDepth64;
+                }
                 else
-                    sw_depth = LogicMaxSWDepth32 / ch_num;
-#endif
+                {
+                    int ch_num = _session->get_ch_num(SR_CHANNEL_LOGIC);
+                    if (ch_num <= 0)
+                        sw_depth = LogicMaxSWDepth32;
+                    else
+                        sw_depth = LogicMaxSWDepth32 / ch_num;
+                }
             }
             else
             {

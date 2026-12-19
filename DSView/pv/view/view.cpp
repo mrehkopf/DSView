@@ -25,8 +25,10 @@
 #include <limits.h>
 #include <cmath>
 
+#include <QApplication>
 #include <QEvent>
 #include <QMouseEvent>
+#include <QProxyStyle>
 #include <QScrollBar>
 #include <QFontMetrics>
 #include <QMenu>
@@ -60,6 +62,41 @@
 
 
 using namespace std;
+
+namespace {
+
+// Overlay scroll bars, as macOS shows them with a trackpad, fade out when
+// idle, and Qt then hides them. The view reserves room for its scroll bars
+// beside the time pane, so each fade resized the pane: the hover measurement
+// went away and the bars came back, over and over. The thin overlay knob
+// also left most of that room empty.
+// This style keeps them classic: always shown, with a track filling the
+// room. The macOS style asks the scroll bar's own style about transience,
+// so setting this on just the two bars is enough.
+class SolidScrollBarStyle : public QProxyStyle
+{
+public:
+    explicit SolidScrollBarStyle(const QString &key) : QProxyStyle(key) {}
+
+    int styleHint(StyleHint hint, const QStyleOption *option = nullptr,
+                  const QWidget *widget = nullptr,
+                  QStyleHintReturn *returnData = nullptr) const override
+    {
+        if (hint == SH_ScrollBar_Transient)
+            return 0;
+        return QProxyStyle::styleHint(hint, option, widget, returnData);
+    }
+
+    int pixelMetric(PixelMetric metric, const QStyleOption *option = nullptr,
+                    const QWidget *widget = nullptr) const override
+    {
+        if (metric == PM_ScrollView_ScrollBarOverlap)
+            return 0;
+        return QProxyStyle::pixelMetric(metric, option, widget);
+    }
+};
+
+} // namespace
 
 namespace pv {
 namespace view {
@@ -110,6 +147,7 @@ View::View(SigSession *session, pv::toolbars::SamplingBar *sampling_bar, QWidget
     _y_offset(0),
     _preOffset(0),
 	_updating_scroll(false),
+    _solid_bar_style(NULL),
     _trig_hoff(0),
 	_show_cursors(false),
     _search_hit(false),
@@ -135,6 +173,7 @@ View::View(SigSession *session, pv::toolbars::SamplingBar *sampling_bar, QWidget
 
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    keep_scroll_bars_shown();
 //    setWidgetResizable(true);
 //    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -1089,6 +1128,16 @@ void View::restore_v_scroll(int old_value, int old_content)
 bool View::eventFilter(QObject *object, QEvent *event)
 {
 	const QEvent::Type type = event->type();
+    // The scroll area filters its scroll bars' events too. macOS sends them
+    // a StyleChange when the "Show scroll bars" setting changes, so they may
+    // only now become overlays. Check once this event is through.
+    if (type == QEvent::StyleChange &&
+        (object == horizontalScrollBar() || object == verticalScrollBar())) {
+        QMetaObject::invokeMethod(this, [this]() { keep_scroll_bars_shown(); },
+                                  Qt::QueuedConnection);
+        return QObject::eventFilter(object, event);
+    }
+
 	if (type == QEvent::MouseMove) {
 		const QMouseEvent *const mouse_event = (QMouseEvent*)event;
         if (object == _ruler || object == _time_viewport || object == _fft_viewport) {
@@ -1389,6 +1438,35 @@ void View::update_margins()
     const int left = area.left() - viewportMargins().left();
     _viewbottom->setGeometry(left, area.bottom() + 1,
                             area.right() - left + 1, _viewbottom->height());
+}
+
+void View::keep_scroll_bars_shown()
+{
+    QScrollBar *const bars[] = { horizontalScrollBar(), verticalScrollBar() };
+    bool changed = false;
+
+    for (QScrollBar *bar : bars) {
+        if (_solid_bar_style != NULL && bar->style() == _solid_bar_style)
+            continue;
+        // As QAbstractScrollArea asks. Only the System theme can say yes:
+        // the other themes' style sheets draw the bars and never do.
+        if (!bar->style()->styleHint(QStyle::SH_ScrollBar_Transient, nullptr, bar))
+            continue;
+
+        if (_solid_bar_style == NULL) {
+            // A separate instance of the application style: a proxy takes
+            // over its base style, so it can't wrap the shared one.
+            _solid_bar_style = new SolidScrollBarStyle(QApplication::style()->objectName());
+            _solid_bar_style->setParent(this);
+        }
+        bar->setStyle(_solid_bar_style);
+        changed = true;
+    }
+
+    // Qt lays the bars out again only on its own events. Let it do so now
+    // that they take up room, then update_margins() (see event()).
+    if (changed)
+        QCoreApplication::postEvent(this, new QEvent(QEvent::LayoutRequest));
 }
 
 // Showing or hiding the time bar (a mode switch, the display options)

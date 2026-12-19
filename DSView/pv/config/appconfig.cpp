@@ -286,7 +286,12 @@ static void _saveDockOptions(DockOptions &o, QSettings &st, const char *group)
 static void _loadFrame(FrameOptions &o, QSettings &st)
 {
     st.beginGroup("MainFrame");
+#ifdef Q_OS_DARWIN
+    // The native look and window frame fit in on macOS.
+    getFiled("style", st, o.style, THEME_STYLE_SYSTEM);
+#else
     getFiled("style", st, o.style, THEME_STYLE_DARK);
+#endif
     getFiled("language", st, o.language, -1);
     getFiled("isMax", st, o.isMax, false);
     getFiled("left", st, o.left, 0);
@@ -653,6 +658,12 @@ QString GetAppDataDir()
 #else
 
 #ifdef Q_OS_DARWIN
+    // DSView.app/Contents/Resources, next to Contents/MacOS
+    QDir bundle(QCoreApplication::applicationDirPath() + "/../Resources");
+    if (bundle.exists("res")){
+        return QDir::cleanPath(bundle.absolutePath());
+    }
+
     QDir dir1(QCoreApplication::applicationDirPath());
     //"./res" is not exists
     if (dir1.cd("res") == false){
