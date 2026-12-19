@@ -61,6 +61,9 @@ public:
     TriggerDock(QWidget *parent, SigSession *session);
     ~TriggerDock();
 
+    // As wide as the stage and bus editors (see update_min_width()).
+    QSize sizeHint() const override;
+
     void update_view();
 
     QJsonObject get_session();
@@ -153,6 +156,9 @@ private:
     void UpdateTheme() override;
     void UpdateFont() override;
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private slots:
     void simple_trigger();
     void clear_all_triggers();
@@ -171,6 +177,8 @@ private slots:
 
 private:
     enum AdvPage { StagePage = 0, SerialPage = 1 };
+    // The bus group's grid row for the status line.
+    static const int BusStatusRow = 3;
 
     // Whether the advanced and serial triggers can be used with the current
     // device; if not, reason says why, in the UI language.
@@ -181,15 +189,23 @@ private:
     void update_summary();
     // The X/0/1/R/F/C legend, one line per code, in the UI language.
     QStringList legend_lines() const;
-    QString legend_text() const;
+    // A legend for a stage or the serial page: each code beside its meaning,
+    // levels in one column and edges in the other.
+    QWidget *make_legend(QWidget *parent);
+    void update_legends();
     // Shows only the controls the chosen trigger type uses.
     void update_mode_sections();
     // Keeps the dock at least as wide as what it shows, so it never scrolls
-    // sideways (font size and language included).
+    // sideways (font size and language included), and sets the width it asks
+    // for: the stage editor's.
     void update_min_width();
-    // Spacing that depends on the font: the bus group's title room and its
-    // reserved status lines.
+    // Sizes that depend on the font: the bus group's title room and the
+    // value field's minimum width.
     void update_bus_metrics();
+    // The lines kept for the bus status and the trigger summary, at the
+    // dock's width.
+    void update_text_reserves();
+    QString summary_sample() const;
     // The bus editor, or the line that stands in for it without a Parallel
     // decoder.
     void update_bus_visibility();
@@ -269,14 +285,24 @@ private:
     PopupLineEdit *_serial_hex_lineEdit;
     QCheckBox *_serial_hex_checkbox;
 
-    QLabel *_serial_note_label;
     QLabel *_data_bits_label;
     bool    _is_serial_val_setting;
 
     QVector <QLabel *>  _count_exp_label_list;
-    QVector <QLabel *>  _stage_note_label_list;
-    // Pattern fields, bit rulers and legends: all in the fixed-width font.
+    // Every legend's labels (stages and serial page), by line of
+    // legend_lines().
+    struct LegendEntry
+    {
+        QLabel *code;
+        QLabel *meaning;
+        int     line;
+    };
+    QVector <LegendEntry> _legend_entries;
+    // Pattern fields and bit rulers: all in the fixed-width font.
     QVector <QWidget *> _fixed_font_widgets;
+    int _preferred_width;
+    // Never shown: measures texts for update_text_reserves().
+    QLabel *_measure_label;
 
 };
 
