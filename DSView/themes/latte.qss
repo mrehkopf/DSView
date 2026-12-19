@@ -82,7 +82,6 @@ QCheckBox
     outline: none;
     color: #4c4f69;
     margin-bottom: 2px;
-    opacity: 200;
     border: 1px solid transparent;
 }
 
@@ -265,14 +264,6 @@ QMenu::item:selected
     color: #FFFFFF;
 }
 
-QMenu::separator
-{
-    height: 2px;
-    background: lightblue;
-    margin-left: 10px;
-    margin-right: 5px;
-}
-
 QMenu::indicator {
     width: 18px;
     height: 18px;
@@ -374,6 +365,7 @@ QTextEdit
     border: 1px solid #4c4f69;
     border-radius: 2px;
     color: #4c4f69;
+    margin: 0;
 }
 
 QGroupBox
@@ -538,27 +530,11 @@ QScrollBar::sub-page:vertical
     background: none;
 }
 
-QTextEdit
-{
-    background-color: #eff1f5;
-    color: #4c4f69;
-    border: 1px solid #4c4f69;
-    margin: 0;
-}
-
 QPlainTextEdit
 {
     background-color: #eff1f5;
     color: #4c4f69;
     border-radius: 2px;
-    border: 1px solid #4c4f69;
-}
-
-QHeaderView::section
-{
-    background-color: #4c4f69;
-    color: #4c4f69;
-    padding-left: 4px;
     border: 1px solid #4c4f69;
 }
 
@@ -606,29 +582,21 @@ QToolBar
 QToolBar::handle:horizontal
 {
     image: url(:/light/hmovetoolbar.svg);
-    width = 16px;
-    height = 64px;
 }
 
 QToolBar::handle:vertical
 {
     image: url(:/light/vmovetoolbar.svg);
-    width = 54px;
-    height = 10px;
 }
 
 QToolBar::separator:horizontal
 {
     image: url(:/light/hsepartoolbar.svg);
-    width = 7px;
-    height = 63px;
 }
 
 QToolBar::separator:vertical
 {
     image: url(:/light/vsepartoolbars.svg);
-    width = 63px;
-    height = 7px;
 }
 
 QPushButton
@@ -660,8 +628,6 @@ QPushButton:disabled
 QPushButton:pressed
 {
     background-color: #eff1f5;
-    padding-top: -15px;
-    padding-bottom: -17px;
 }
 
 
@@ -809,7 +775,7 @@ QAbstractSpinBox
 {
     padding: 2px;
     border: 1px solid #4c4f69;
-    background-color: #e6e9ef;
+    background-color: #eff1f5;
     color: #4c4f69;
     border-radius: 2px;
     min-width: 60px;
@@ -1399,10 +1365,6 @@ QToolButton::menu-indicator
     height:10px;
 }
 
-QToolButton{
-    
-}
-
 QToolButton#ModeButton::menu-indicator
 {
     image: url(:/light/mode_down_arrow.svg);
@@ -1566,22 +1528,6 @@ QStatusBar::item
     border: 0px transparent;
 }
 
-QSplitter::handle:horizontal
-QMainWindow::separator
-{
-    background-color: QLinearGradient( x1: 0, y1: 0, x2: 0, y2: 1,
-                                       stop: 0.0 #eff1f5,
-                                       stop: 0.4 #ccd0da,
-                                       stop: 0.5 #6c6f85,
-                                       stop: 0.6 #ccd0da,
-                                       stop: 1 #eff1f5);
-    color: white;
-    padding-left: 0px;
-    spacing: 0px;
-    width: 2px;
-    border: 0px solid #4c4f69;
-}
-
 QSplitter::handle:horizontal:hover,
 QMainWindow::separator:hover
 {
@@ -1637,11 +1583,6 @@ QProgressBar::chunk:horizontal
     background-color: #1e66f5;
     border: 1px transparent;
     border-radius: 3px;
-}
-
-QAbstractSpinBox
-{
-    background-color: #eff1f5;
 }
 
 QSpinBox,

@@ -37,7 +37,6 @@ QToolTip
 {
     border: 1px solid #c6d0f5;
     background-color: #303446;
-    alternate-background-color: #414559;
     color: #c6d0f5;
     padding: 1px;
     opacity: 200;
@@ -85,7 +84,6 @@ QCheckBox
     outline: none;
     color: #c6d0f5;
     margin-bottom: 2px;
-    opacity: 200;
     border: 1px solid transparent;
 }
 
@@ -270,14 +268,6 @@ QMenu::item:selected
     color: #303446;
 }
 
-QMenu::separator
-{
-    height: 2px;
-    background: lightblue;
-    margin-left: 10px;
-    margin-right: 5px;
-}
-
 QMenu::indicator {
     width: 18px;
     height: 18px;
@@ -379,6 +369,7 @@ QTextEdit
     border: 1px solid #414559;
     border-radius: 2px;
     color: #c6d0f5;
+    margin: 0;
 }
 
 QGroupBox
@@ -538,28 +529,12 @@ QScrollBar::sub-page:vertical
     background: none;
 }
 
-QTextEdit
-{
-    background-color: #232634;
-    color: #c6d0f5;
-    border: 1px solid #414559;
-    margin: 0;
-}
-
 QPlainTextEdit
 {
     background-color: #232634;;
     color: #c6d0f5;
     border-radius: 2px;
     border: 1px solid #414559;
-}
-
-QHeaderView::section
-{
-    background-color: #737994;
-    color: #c6d0f5;
-    padding-left: 4px;
-    border: 1px solid #737994;
 }
 
 QSizeGrip
@@ -599,36 +574,28 @@ QStackedWidget
 QToolBar
 {
     border: 1px transparent;
-    background: 1px solid #303446;
+    background: #303446;
     padding: 0px;
 }
 
 QToolBar::handle:horizontal
 {
     image: url(:/dark/hmovetoolbar.svg);
-    width = 16px;
-    height = 64px;
 }
 
 QToolBar::handle:vertical
 {
     image: url(:/dark/vmovetoolbar.svg);
-    width = 54px;
-    height = 10px;
 }
 
 QToolBar::separator:horizontal
 {
     image: url(:/dark/hsepartoolbar.svg);
-    width = 7px;
-    height = 63px;
 }
 
 QToolBar::separator:vertical
 {
     image: url(:/dark/vsepartoolbars.svg);
-    width = 63px;
-    height = 7px;
 }
 
 QPushButton
@@ -660,8 +627,6 @@ QPushButton:disabled
 QPushButton:pressed
 {
     background-color: #303446;
-    padding-top: -15px;
-    padding-bottom: -17px;
 }
 
 
@@ -1288,8 +1253,8 @@ QToolButton[popupMode="2"] /* only for InstantPopup */
 
 QToolButton:hover, 
 QToolButton:checked:hover, 
-QToolButton::menu-button:hover
-QToolButton::menu-button:checked:hover 
+QToolButton::menu-button:hover,
+QToolButton::menu-button:checked:hover
 {
     background-color: QLinearGradient( x1: 0, y1: 0, x2: 0, y2: 1,
                                        stop: 0.0 #303446, stop: 0.4 #51576d,
@@ -1362,10 +1327,6 @@ QToolButton::menu-indicator
     left: 0px;
     width:8px;
     height:10px;
-}
-
-QToolButton{
-    
 }
 
 QToolButton#ModeButton::menu-indicator
