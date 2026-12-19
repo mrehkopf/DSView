@@ -549,7 +549,7 @@
     },
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "Datenbits"
+        "text": "Datenbits: "
     },
     {
         "id": "IDS_DLG_INV",
@@ -1012,8 +1012,8 @@
         "text": "Setzt den einfachen Trigger der Buskanäle:"
     },
     {
-        "id": "IDS_DLG_BUS_STAGE",
-        "text": "Stufe %1 · %2 · %3"
+        "id": "IDS_DLG_BUS_STAGE_TARGET",
+        "text": "Setzt die Buskanäle in Stufe %1:"
     },
     {
         "id": "IDS_DLG_BUS_SELECT_STAGE",
@@ -1041,7 +1041,11 @@
     },
     {
         "id": "IDS_DLG_BUS_EDGES",
-        "text": "Ersetzt %1 Flankenbedingung(en) auf Datenkanälen durch Pegel."
+        "text": "Ersetzt %1 Flankenbedingungen auf Datenkanälen durch Pegel."
+    },
+    {
+        "id": "IDS_DLG_BUS_EDGES_ONE",
+        "text": "Ersetzt 1 Flankenbedingung auf einem Datenkanal durch einen Pegel."
     },
     {
         "id": "IDS_DLG_BUS_CHANGED",
