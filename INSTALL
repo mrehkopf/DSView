@@ -47,7 +47,9 @@ Arch:
 	qt6-base qt6-svg
 
 macOS (Homebrew):
- $ brew install cmake pkg-config glib libusb boost fftw python qt
+ $ brew install cmake pkgconf qtbase qtsvg qttools glib libusb fftw boost python@3.13
+ Then run macos/build-app.sh instead of step 3: it builds DSView.app,
+ makes it self-contained and wraps it in a disk image (see README.md).
 
 Windows: see "Building for Windows" below.
 
