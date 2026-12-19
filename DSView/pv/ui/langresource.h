@@ -23,6 +23,7 @@
 #define LANG_RESOURCE_H
 
 #include <map>
+#include <set>
 #include <vector>
 #include <QString>
 #include <QTranslator>
@@ -101,12 +102,14 @@ private:
     void load_page(Lang_resource_page &p);
 
     void load_page(Lang_resource_page &p, QString file);
+    bool first_miss(int page_id, const char *str_id);
  
 private:
     std::vector<Lang_resource_page*> _pages;
     Lang_resource_page    *_current_page;
     int     _cur_lang;
     std::map<std::string, int> _query_decoders;
+    std::set<std::string> _reported_misses;
     mutable std::mutex  _mutex;  
 };
 
