@@ -190,6 +190,9 @@ private:
     // Spacing that depends on the font: the bus group's title room and its
     // reserved status lines.
     void update_bus_metrics();
+    // The bus editor, or the line that stands in for it without a Parallel
+    // decoder.
+    void update_bus_visibility();
     // What screen readers announce for fields whose visible label doesn't
     // say it all: stage, pattern and channel range.
     void update_accessible_names();
@@ -219,6 +222,7 @@ private:
     QPushButton *_bus_clear;
     QLabel *_bus_target;
     QLabel *_bus_status;
+    QLabel *_bus_hint;
     QVector<trigger::DecoderBus> _buses;
     bool _applying_bus;
 

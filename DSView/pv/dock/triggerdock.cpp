@@ -95,6 +95,7 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _session(session)
 {
     _bus_group = nullptr;
+    _bus_hint = nullptr;
     _summary_row = nullptr;
     _applying_bus = false;
     this->setWidgetResizable(true);
@@ -191,6 +192,7 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
 
     layout->addLayout(gLayout);
     layout->addWidget(_bus_group);
+    layout->addWidget(_bus_hint);
     layout->addWidget(_adv_tabWidget);
     layout->addStretch(1);
     _widget->setLayout(layout);
@@ -220,6 +222,7 @@ void TriggerDock::retranslateUi()
         _bus_value->setAccessibleName(bus_text("IDS_DLG_BUS_VALUE", "Bus hex value"));
         _bus_pattern_combo->setItemText(0, bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"));
         _bus_pattern_combo->setItemText(1, bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1"));
+        _bus_hint->setText(bus_text("IDS_DLG_BUS_CONFIGURE", "Configure a Parallel decoder to enter a bus trigger value."));
         update_view();
     }
     _simple_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SIMPLE_TRIGGER), "Simple Trigger"));
@@ -402,7 +405,7 @@ void TriggerDock::update_mode_sections()
     const bool stages = _adv_radioButton->isChecked();
     _stages_label->setVisible(stages);
     stages_comboBox->setVisible(stages);
-    _bus_group->setVisible(simple || stages);
+    update_bus_visibility();
     _adv_tabWidget->setVisible(!simple);
     update_summary();
     update_min_width();
@@ -416,6 +419,17 @@ void TriggerDock::update_min_width()
     _widget->layout()->activate();
     const int scrollbar = verticalScrollBar()->sizeHint().width();
     setMinimumWidth(_widget->minimumSizeHint().width() + scrollbar + 2 * frameWidth());
+}
+
+void TriggerDock::update_bus_visibility()
+{
+    // Without a Parallel decoder the editor has nothing to work on, and its
+    // disabled controls took a stage editor's worth of room: one line saying
+    // what it needs stands in for it, readable rather than greyed out.
+    const bool used = _simple_radioButton->isChecked() || _adv_radioButton->isChecked();
+    const bool configured = !_buses.isEmpty();
+    _bus_group->setVisible(used && configured);
+    _bus_hint->setVisible(used && !configured);
 }
 
 void TriggerDock::update_bus_metrics()
@@ -735,6 +749,9 @@ void TriggerDock::update_view()
         }
         _bus_combo->setCurrentIndex(_buses.isEmpty() ? -1 : selection);
     }
+    // A Parallel decoder added or removed brings the editor or the hint.
+    update_bus_visibility();
+    update_min_width();
     for (auto signal : _session->get_signals()) {
         auto logic = qobject_cast<view::LogicSignal *>(signal);
         if (logic)
@@ -771,6 +788,10 @@ void TriggerDock::setup_bus_editor()
         label->setTextFormat(Qt::PlainText);
     }
     _bus_status->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    _bus_hint = new QLabel(_widget);
+    _bus_hint->setObjectName("parallelBusHint");
+    _bus_hint->setWordWrap(true);
+    _bus_hint->setTextFormat(Qt::PlainText);
 
     auto layout = new QGridLayout(_bus_group);
     layout->addWidget(_bus_combo, 0, 0, 1, 3);
@@ -1615,23 +1636,25 @@ void TriggerDock::setup_adv_tab()
     QGridLayout *serial_glayout = new QGridLayout();
     serial_glayout->setVerticalSpacing(5);
 
-    // One column, as on the stage page: each flag's label, bit rulers and
-    // fields stacked, so the page is as wide as a pattern field.
-    auto add_flag = [&](QLabel *label, PopupLineEdit *ext32, PopupLineEdit *field) {
-        serial_glayout->addWidget(label, row++, 0, 1, 2);
-        if (ext32) {
-            QLabel *ruler32 = new QLabel("31 --------- 24 23 --------- 16", _serial_groupBox);
-            ruler32->setFont(font);
-            _fixed_font_widgets.push_back(ruler32);
-            serial_glayout->addWidget(ruler32, row++, 0, 1, 2);
-            serial_glayout->addWidget(ext32, row++, 0, 1, 2);
-        }
-        QLabel *ruler = new QLabel("15 ---------- 8 7 ----------- 0", _serial_groupBox);
+    // One column, as on the stage page, so the page is as wide as a pattern
+    // field. The three flags form a table: the bit rulers head the column
+    // once (both halves with 32 channels, in the order of each flag's
+    // fields), and each flag's fields sit under its name.
+    auto add_ruler = [&](const char *text) {
+        QLabel *ruler = new QLabel(text, _serial_groupBox);
         ruler->setFont(font);
         _fixed_font_widgets.push_back(ruler);
         serial_glayout->addWidget(ruler, row++, 0, 1, 2);
+    };
+    auto add_flag = [&](QLabel *label, PopupLineEdit *ext32, PopupLineEdit *field) {
+        // A little more room above a name than below it, so it reads with
+        // its own fields rather than the ones above.
+        if (label != _serial_start_label)
+            serial_glayout->addItem(new QSpacerItem(0, 2), row++, 0);
+        serial_glayout->addWidget(label, row++, 0, 1, 2);
+        if (ext32)
+            serial_glayout->addWidget(ext32, row++, 0, 1, 2);
         serial_glayout->addWidget(field, row++, 0, 1, 2);
-        serial_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
     };
 
     row = 0;
@@ -1665,18 +1688,27 @@ void TriggerDock::setup_adv_tab()
         connect(_serial_edge_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
     }
     const bool ext32 = _cur_ch_num == 32;
+    if (ext32)
+        add_ruler("31 --------- 24 23 --------- 16");
+    add_ruler("15 ---------- 8 7 ----------- 0");
     add_flag(_serial_start_label, ext32 ? _serial_start_ext32_lineEdit : nullptr, _serial_start_lineEdit);
     add_flag(_serial_stop_label, ext32 ? _serial_stop_ext32_lineEdit : nullptr, _serial_stop_lineEdit);
     add_flag(_serial_edge_label, ext32 ? _serial_edge_ext32_lineEdit : nullptr, _serial_edge_lineEdit);
+    serial_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
 
     _serial_data_label->setBuddy(_serial_data_comboBox);
     _serial_value_label->setBuddy(_serial_value_lineEdit);
-    serial_glayout->addWidget(_serial_data_label, row, 0);
-    serial_glayout->addWidget(_serial_data_comboBox, row++, 1, Qt::AlignLeft);
     _data_bits_label = new QLabel(_serial_groupBox);
     _data_bits_label->setBuddy(_serial_bits_comboBox);
-    serial_glayout->addWidget(_data_bits_label, row, 0);
-    serial_glayout->addWidget(_serial_bits_comboBox, row++, 1, Qt::AlignLeft);
+    // The data channel and its width on one row.
+    auto data_row = new QHBoxLayout();
+    data_row->addWidget(_serial_data_label);
+    data_row->addWidget(_serial_data_comboBox);
+    data_row->addSpacing(15);
+    data_row->addWidget(_data_bits_label);
+    data_row->addWidget(_serial_bits_comboBox);
+    data_row->addStretch(1);
+    serial_glayout->addLayout(data_row, row++, 0, 1, 2);
     serial_glayout->addWidget(_serial_value_label, row++, 0, 1, 2);
     serial_glayout->addWidget(_serial_value_lineEdit, row++, 0, 1, 2);
     serial_glayout->addWidget(_serial_hex_label, row, 0);
@@ -1695,6 +1727,21 @@ void TriggerDock::setup_adv_tab()
     serial_layout->addStretch(1);
 
     _serial_groupBox->setLayout(serial_layout); 
+
+    // Tab through the page as it reads: the upper-half fields and the bit
+    // count are created after the rest.
+    // (The upper-half pointers are only set with 32 channels.)
+    QList<QWidget *> serial_order;
+    if (ext32)
+        serial_order << _serial_start_ext32_lineEdit << _serial_start_lineEdit
+                     << _serial_stop_ext32_lineEdit << _serial_stop_lineEdit
+                     << _serial_edge_ext32_lineEdit << _serial_edge_lineEdit;
+    else
+        serial_order << _serial_start_lineEdit << _serial_stop_lineEdit << _serial_edge_lineEdit;
+    serial_order << _serial_data_comboBox << _serial_bits_comboBox << _serial_value_lineEdit
+                 << _serial_hex_lineEdit << _serial_hex_checkbox;
+    for (int i = 1; i < serial_order.size(); i++)
+        QWidget::setTabOrder(serial_order.at(i - 1), serial_order.at(i));
 
     connect(_serial_start_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
     connect(_serial_stop_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
