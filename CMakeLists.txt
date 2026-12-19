@@ -780,6 +780,8 @@ else()
 
         add_compile_definitions(_DEFAULT_SOURCE)
 
+        # Keep the 60- prefix: the rule's TAG+="uaccess" only takes effect in
+        # a file that udev reads before 73-seat-late.rules.
         if(IS_DIRECTORY /usr/lib/udev/rules.d)
             install(FILES DSView/DreamSourceLab.rules DESTINATION /usr/lib/udev/rules.d RENAME 60-dreamsourcelab.rules)
         elseif(IS_DIRECTORY /lib/udev/rules.d)

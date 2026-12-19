@@ -465,11 +465,11 @@
     },
     {
         "id": "IDS_MSG_DRIVER_HINT_LINUX",
-        "text": "DreamSourceLab hardware needs a udev rule granting USB access, which was not found on this system. Create /etc/udev/rules.d/60-dreamsourcelab.rules with the following line, then run 'sudo udevadm control --reload-rules':\n\nSUBSYSTEM==\"usb\", ATTRS{idVendor}==\"2a0e\", MODE=\"0666\""
+        "text": "DreamSourceLab hardware needs a udev rule granting USB access, which was not found on this system. Create /etc/udev/rules.d/60-dreamsourcelab.rules with the following line, then run 'sudo udevadm control --reload-rules':\n\nSUBSYSTEM==\"usb\", ATTRS{idVendor}==\"2a0e\", TAG+=\"uaccess\""
     },
     {
         "id": "IDS_MSG_DRIVER_HINT_LINUX_BUNDLED",
-        "text": "DreamSourceLab hardware needs a udev rule granting USB access, which was not found on this system (this is normal when running the AppImage). To install it, run:\n\nsudo cp \"%1\" /etc/udev/rules.d/ && sudo udevadm control --reload-rules"
+        "text": "DreamSourceLab hardware needs a udev rule granting USB access, which was not found on this system (this is normal when running the AppImage). To install it, run:\n\nsudo tee /etc/udev/rules.d/60-dreamsourcelab.rules < \"%1\" && sudo udevadm control --reload-rules"
     },
     {
         "id": "IDS_MSG_IDENTIFY_FAILED",

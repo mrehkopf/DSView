@@ -74,14 +74,20 @@ zip) are built by CI from `master`. They are published as the
 Releases from [Schildkroet/DSView](https://github.com/Schildkroet/DSView/releases)
 do not include the features listed above.
 
-On Linux, the .deb package installs the udev rule that gives users access to
-the hardware. When using the AppImage, install the rule manually:
+On Linux, the .deb package installs the udev rule that gives the user logged in
+at the computer access to the hardware. When using the AppImage, install the
+rule manually:
 
 ```sh
 sudo curl -L -o /etc/udev/rules.d/60-dreamsourcelab.rules \
     https://raw.githubusercontent.com/mrehkopf/DSView/master/DSView/DreamSourceLab.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
+
+The rule tags the device with `uaccess`, so systemd-logind (or elogind) grants
+access to the active local session. Keep the `60-` prefix: the tag only takes
+effect in a file that sorts before `73-seat-late.rules`. Sessions that are not
+the active local session, such as an ssh login, do not get access.
 
 # Building
 
