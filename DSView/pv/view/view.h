@@ -495,6 +495,9 @@ private:
     bool v_snap_enabled();
     void restore_v_scroll(int old_value, int old_content);
     void update_margins();
+    // Gives the scroll bars a style that never makes them overlays, if the
+    // current style would (macOS with a trackpad). See view.cpp.
+    void keep_scroll_bars_shown();
     bool can_scroll_logic();
     void set_scale(double scale);
 
@@ -625,6 +628,8 @@ private:
     WheelAccumulator _dso_zoom_accum{1.0};
     bool        _dso_split_channels;
     bool        _updating_scroll;
+    // Set on both scroll bars by keep_scroll_bars_shown(), owned by the view.
+    QStyle      *_solid_bar_style;
     // Snaps the vertical scroll position once small scroll steps stop.
     QTimer      _v_snap_timer;
 

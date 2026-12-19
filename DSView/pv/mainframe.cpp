@@ -99,7 +99,7 @@ MainFrame::MainFrame()
   
    bool isWin32 = false;
    bool systemWindow = false;
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
    systemWindow = AppConfig::Instance().IsSystemStyle();
 #endif
    setAttribute(Qt::WA_StyledBackground);
@@ -1205,6 +1205,11 @@ void MainFrame::show_doc()
 
 void MainFrame::show_driver_hint_once()
 {
+#ifdef Q_OS_DARWIN
+    // libusb opens the devices on macOS as they are: no driver or rule needed.
+    return;
+#endif
+
     AppConfig &app = AppConfig::Instance();
     if (!app.userHistory.showDriverHint)
         return;

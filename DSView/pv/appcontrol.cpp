@@ -123,6 +123,24 @@ bool AppControl::Init()
             pythonPath += ";" + libDynload;
         qputenv("PYTHONPATH", pythonPath.toUtf8());
     }
+#elif defined(Q_OS_DARWIN)
+    // The app bundle carries Python.framework, standard library included,
+    // in Contents/Frameworks (macos/make-bundle.sh). Make it Python's home,
+    // or Python looks for the build machine's Homebrew prefix.
+    QDir pyVersions(QCoreApplication::applicationDirPath()
+                    + "/../Frameworks/Python.framework/Versions");
+    const QStringList pyFound = pyVersions.entryList(QStringList() << "3.*",
+                                                     QDir::Dirs | QDir::NoDotAndDotDot);
+    if (!pyFound.isEmpty()){
+        // Python keeps the pointer until it starts.
+        static std::wstring pyHome;
+        pyHome = QDir::cleanPath(pyVersions.absoluteFilePath(pyFound.first())).toStdWString();
+        srd_set_python_home(pyHome.c_str());
+
+        // Bytecode written into the signed bundle would break its signature.
+        // The bundle ships the decoders compiled.
+        qputenv("PYTHONDONTWRITEBYTECODE", "1");
+    }
 #endif
     
     //the python script path of decoder

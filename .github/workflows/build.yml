@@ -353,9 +353,63 @@ jobs:
           name: DSView-${{ env.DSVIEW_VERSION }}-windows-x86_64-setup.exe
           path: installer/windows/Output/DSView-${{ env.DSVIEW_VERSION }}-windows-x86_64-setup.exe
 
+  macos:
+    name: macOS (Apple Silicon app)
+    # The app needs the macOS version Homebrew built its libraries for, so
+    # build on the oldest macOS Homebrew still has packages for (Qt and
+    # Python dropped macOS 14).
+    runs-on: macos-15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Read version
+        run: |
+          # From CMakeLists.txt, for the file names below.
+          major="$(sed -nE 's/^set\(DS_VERSION_MAJOR ([0-9]+)\)/\1/p' CMakeLists.txt)"
+          minor="$(sed -nE 's/^set\(DS_VERSION_MINOR ([0-9]+)\)/\1/p' CMakeLists.txt)"
+          micro="$(sed -nE 's/^set\(DS_VERSION_MICRO ([0-9]+)\)/\1/p' CMakeLists.txt)"
+          echo "DSVIEW_VERSION=${major}.${minor}.${micro}" >> "$GITHUB_ENV"
+
+      - name: Install build dependencies
+        run: |
+          brew install cmake pkgconf qtbase qtsvg qttools glib libusb fftw boost python@3.13
+
+      - name: Build DSView.app and disk image
+        run: macos/build-app.sh
+
+      - name: Upload disk image artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: DSView-${{ env.DSVIEW_VERSION }}-macos-arm64.dmg
+          path: build-macos/DSView-${{ env.DSVIEW_VERSION }}-macos-arm64.dmg
+
+      # With Homebrew out of the way, anything the app still loads from it
+      # fails the test, as it would on a Mac without Homebrew. Homebrew's bash
+      # goes too, hence the system one.
+      - name: Hide Homebrew
+        shell: /bin/bash -e {0}
+        run: sudo mv /opt/homebrew /opt/homebrew-hidden
+
+      - name: Smoke test the app
+        shell: /bin/bash -e {0}
+        run: macos/smoke-test.sh build-macos/stage/DSView.app
+
+      - name: Restore Homebrew
+        if: always()
+        shell: /bin/bash -e {0}
+        run: |
+          if [ -d /opt/homebrew-hidden ]; then
+            sudo mv /opt/homebrew-hidden /opt/homebrew
+          fi
+
   release:
     name: Publish latest pre-release
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:

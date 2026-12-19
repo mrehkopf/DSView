@@ -722,6 +722,30 @@ if(WIN32)
 set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-mwindows")
 endif()
 
+if(APPLE)
+    # An app bundle, DSView.app. The install rules below fill its
+    # Contents/Resources; macos/build-app.sh adds the frameworks and Python
+    # and signs it.
+    if(CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(DS_MACOS_MIN_VERSION ${CMAKE_OSX_DEPLOYMENT_TARGET})
+    else()
+        # Homebrew's libraries need the macOS they were built for.
+        execute_process(COMMAND sw_vers -productVersion
+                        OUTPUT_VARIABLE DS_MACOS_VERSION
+                        OUTPUT_STRIP_TRAILING_WHITESPACE)
+        string(REGEX MATCH "^[0-9]+" DS_MACOS_MAJOR "${DS_MACOS_VERSION}")
+        set(DS_MACOS_MIN_VERSION "${DS_MACOS_MAJOR}.0")
+    endif()
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/DSView/Info.plist.in
+        MACOSX_BUNDLE_BUNDLE_NAME DSView
+        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.mrehkopf.dsview
+        MACOSX_BUNDLE_ICON_FILE DSView.icns
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${DS_VERSION_STRING}
+        MACOSX_BUNDLE_BUNDLE_VERSION ${DS_VERSION_STRING})
+endif()
+
 #===============================================================================
 #= dsview-ctl: command line client for the control interface
 #
@@ -764,6 +788,20 @@ if(WIN32)
     if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/cross-compile-windows/python-setup/python-dist)
         install(DIRECTORY cross-compile-windows/python-setup/python-dist/. DESTINATION .)
     endif()
+elseif(APPLE)
+    # DSView.app in the install prefix, with its data in Contents/Resources,
+    # where GetAppDataDir() looks first. macos/build-app.sh makes it
+    # self-contained.
+    set(DS_BUNDLE_CONTENTS DSView.app/Contents)
+    install(TARGETS ${PROJECT_NAME} BUNDLE DESTINATION .)
+    install(TARGETS dsview-ctl DESTINATION ${DS_BUNDLE_CONTENTS}/MacOS)
+    install(DIRECTORY DSView/res DESTINATION ${DS_BUNDLE_CONTENTS}/Resources)
+    install(DIRECTORY DSView/demo DESTINATION ${DS_BUNDLE_CONTENTS}/Resources)
+    install(DIRECTORY lang DESTINATION ${DS_BUNDLE_CONTENTS}/Resources)
+    install(DIRECTORY libsigrokdecode4DSL/decoders
+            DESTINATION ${DS_BUNDLE_CONTENTS}/Resources
+            PATTERN "__pycache__" EXCLUDE)
+    install(FILES DSView.icns ug25.pdf ug31.pdf DESTINATION ${DS_BUNDLE_CONTENTS}/Resources)
 else()
     # Install the executable.
     install(TARGETS ${PROJECT_NAME} DESTINATION bin)

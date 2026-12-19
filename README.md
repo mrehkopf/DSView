@@ -75,7 +75,8 @@ The DSView software is in a usable state and has official tarball releases. Howe
 # Download
 
 Pre-built binaries of this fork (Linux .deb and AppImage, Windows installer and
-zip) are built by CI from `master`. They are published as the
+zip, macOS disk image for Apple Silicon) are built by CI from `master`. They are
+published as the
 [latest pre-release](https://github.com/mrehkopf/DSView/releases/tag/latest).
 
 Releases from [Schildkroet/DSView](https://github.com/Schildkroet/DSView/releases)
@@ -96,6 +97,19 @@ access to the active local session. Keep the `60-` prefix: the tag only takes
 effect in a file that sorts before `73-seat-late.rules`. Sessions that are not
 the active local session, such as an ssh login, do not get access.
 
+On macOS, open the disk image and drag DSView to Applications. The app runs on
+Apple Silicon Macs with macOS 15 (Sequoia) or later and needs nothing else
+installed. It is not signed with an Apple Developer ID, so macOS refuses to open
+it at first. Allow it under System Settings > Privacy & Security ("Open
+Anyway"), or remove the quarantine flag in a terminal:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/DSView.app
+```
+
+`dsview-ctl` is inside the app, at
+`/Applications/DSView.app/Contents/MacOS/dsview-ctl`.
+
 # Building
 
 DSView uses CMake (≥ 3.10). It builds against Qt 6 by default and falls back
@@ -108,8 +122,7 @@ draw checkboxes, combobox arrows and window buttons from SVG files. If the qsvg
 plugin is missing at runtime, those controls are not painted, and DSView only
 logs a warning.
 
-The [INSTALL](INSTALL) file has dependency lists for more distributions and
-macOS.
+The [INSTALL](INSTALL) file has dependency lists for more distributions.
 
 ## Linux
 
@@ -142,6 +155,24 @@ sudo cmake --install build
 
 Installing also copies the device firmware, the protocol decoders and the
 translations. On Linux it copies the udev rule as well. To build a .deb package, run `cpack -G DEB` in the build directory.
+
+## macOS
+
+[macos/build-app.sh](macos/build-app.sh) builds `DSView.app` and a disk image
+from Homebrew's packages, as the `macos` CI job does:
+
+```sh
+brew install cmake pkgconf qtbase qtsvg qttools glib libusb fftw boost python@3.13
+macos/build-app.sh
+```
+
+The app ends up in `build-macos/stage/DSView.app` and the disk image next to
+it, in `build-macos`. The script copies Qt, the other libraries and Python with
+its standard library into the app, checks that nothing in it still refers to
+Homebrew, and signs it ad hoc. The app needs the macOS version it was built on
+or later, because Homebrew builds its libraries for that version.
+[macos/smoke-test.sh](macos/smoke-test.sh) starts the app headless and checks
+that the decoders load and the demo device captures and decodes.
 
 ## Windows (native, MSYS2)
 
@@ -322,11 +353,12 @@ trigger alignment, and the drift that was applied, are only written to the log
 # Appearance
 
 Choose **Display → Themes → System** to use the Qt widget style and palette
-configured by your desktop, including Kvantum. On Linux, restart DSView after
-switching between System and a bundled theme to apply window decorations and
-transparency. System mode uses native Linux window decorations and lets the
-style manage window and dialog backgrounds. The waveform canvas keeps an opaque
-background from the system palette for readability.
+configured by your desktop, including Kvantum. On Linux and macOS, restart
+DSView after switching between System and a bundled theme to apply window
+decorations and transparency. System mode uses the native window frames and
+lets the style manage window and dialog backgrounds. The waveform canvas keeps
+an opaque background from the system palette for readability. On macOS, System
+is the default theme.
 
 For Kvantum, install the plugin matching DSView's Qt version (Qt 6 for the default
 build), and select it in your desktop's Qt style settings. You can also launch

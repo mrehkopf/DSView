@@ -1896,7 +1896,7 @@ namespace pv
         update_dock_tab_font();
 
         data_updated();
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
         if (systemChanged){
             MsgBox::Show(L_S(STR_PAGE_MSG, S_ID(IDS_MSG_THEME_RESTART),
                 "Restart DSView to apply the window decorations and transparency for this theme."));
