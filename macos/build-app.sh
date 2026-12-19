@@ -92,11 +92,19 @@ echo "== DSView run paths:"
 otool -l "$contents/MacOS/DSView" | awk '/cmd LC_RPATH/ {getline; getline; print "\t" $2}'
 
 #-------------------------------------------------------------------------------
-# Python: the framework's standard library, without what decoders never use.
-# macdeployqt adds the framework's library itself, as DSView links it.
+# Python.framework: its library, Info.plist and standard library, without
+# what decoders never use. macdeployqt can't do this: it looks for Homebrew's
+# .../Frameworks/Python.framework under .../lib/ instead.
 #-------------------------------------------------------------------------------
-py_home=$contents/Frameworks/Python.framework/Versions/$pyver
-mkdir -p "$py_home/lib/python$pyver"
+py_framework_dst=$contents/Frameworks/Python.framework
+py_home=$py_framework_dst/Versions/$pyver
+py_id=@executable_path/../Frameworks/Python.framework/Versions/$pyver/Python
+mkdir -p "$py_home/lib/python$pyver" "$py_home/Resources"
+cp "$py_version_dir/Python" "$py_home/Python"
+cp "$py_version_dir/Resources/Info.plist" "$py_home/Resources/"
+ln -s "$pyver" "$py_framework_dst/Versions/Current"
+ln -s Versions/Current/Python "$py_framework_dst/Python"
+ln -s Versions/Current/Resources "$py_framework_dst/Resources"
 rsync -a \
     --exclude '/test/' --exclude '/idlelib/' --exclude '/tkinter/' \
     --exclude '/turtledemo/' --exclude '/turtle.py' --exclude '/ensurepip/' \
@@ -111,11 +119,19 @@ cp "$offscreen" "$contents/PlugIns/platforms/"
 # Homebrew's files are read-only; install_name_tool has to rewrite them.
 chmod -R u+w "$app"
 
+# DSView loads the bundled framework. macdeployqt leaves references that
+# start with @executable_path alone.
+install_name_tool -id "$py_id" "$py_home/Python"
+py_ref=$(otool -L "$contents/MacOS/DSView" | awk '/Python\.framework/ {print $1}')
+[ -n "$py_ref" ] || die "DSView doesn't link Python.framework"
+install_name_tool -change "$py_ref" "$py_id" "$contents/MacOS/DSView"
+
 #-------------------------------------------------------------------------------
 # Qt and every other library into Contents/Frameworks
 #-------------------------------------------------------------------------------
 deploy_args=("-executable=$contents/MacOS/dsview-ctl"
-             "-executable=$contents/PlugIns/platforms/libqoffscreen.dylib")
+             "-executable=$contents/PlugIns/platforms/libqoffscreen.dylib"
+             "-executable=$py_home/Python")
 for so in "$py_home/lib/python$pyver/lib-dynload/"*.so; do
     # Extension modules that use Homebrew libraries (OpenSSL, xz, ...)
     if otool -L "$so" | tail -n +2 | grep -e "$brew_prefix" -e '/usr/local/' >/dev/null; then
@@ -123,11 +139,17 @@ for so in "$py_home/lib/python$pyver/lib-dynload/"*.so; do
     fi
 done
 
-# -always-overwrite: Python.framework's folder exists already, holding the
-# standard library, and must still get the framework's library.
 deploy_log=$build/macdeployqt.log
-"$macdeployqt" "$app" -always-overwrite "${deploy_args[@]}" 2>&1 | tee "$deploy_log"
-if grep '^ERROR' "$deploy_log" >/dev/null; then
+"$macdeployqt" "$app" "${deploy_args[@]}" 2>&1 | tee "$deploy_log"
+# On Apple Silicon macdeployqt also signs the app, and that can fail on the
+# Python files it doesn't know about. The app is signed and checked below
+# anyway, so only its other errors count. Each codesign error is a header
+# line plus one line with codesign's output.
+deploy_errors=$(awk '/^ERROR: ([Cc]odesign signing|codesign verification) error:/ {skip = 1; next}
+                     skip && /^ERROR:/ {skip = 0; next}
+                     {skip = 0}
+                     /^ERROR/' "$deploy_log")
+if [ -n "$deploy_errors" ]; then
     die "macdeployqt reported errors (see above)"
 fi
 
@@ -139,13 +161,6 @@ for f in Frameworks/QtCore.framework Frameworks/QtSvg.framework \
          PlugIns/imageformats/libqsvg.dylib PlugIns/iconengines/libqsvgicon.dylib; do
     [ -e "$contents/$f" ] || die "macdeployqt left out $f"
 done
-
-# The framework's GUI launcher; embedding doesn't use it.
-rm -rf "$py_home/Resources/Python.app"
-if [ ! -f "$py_home/Resources/Info.plist" ]; then
-    mkdir -p "$py_home/Resources"
-    cp "$py_version_dir/Resources/Info.plist" "$py_home/Resources/"
-fi
 
 # Links to parts of a framework macdeployqt didn't copy (Headers and such)
 # would make codesign fail.
