@@ -80,7 +80,7 @@ QPushButton#flat:hover
 
 QCheckBox
 {
-    spacing: 0px;
+    spacing: 5px;
     outline: none;
     color: #c6d0f5;
     margin-bottom: 2px;
@@ -356,7 +356,7 @@ QLineEdit
     background-color: #232634;
     padding: 2px;
     border-style: solid;
-    border: 1px solid #414559;
+    border: 1px solid #838BA7;
     border-radius: 2px;
     color: #c6d0f5;
 }
@@ -695,6 +695,13 @@ QDoubleSpinBox:focus
     padding-right: 0px;
 }
 
+QComboBox:disabled,
+QAbstractSpinBox:disabled,
+QLineEdit:disabled
+{
+    border: 1px solid #414559;
+}
+
 QComboBox:on
 {
     background-color: #51576d;
@@ -708,7 +715,7 @@ QComboBox
     selection-background-color: #8caaee;
     background-color: #232634;
     border-style: solid;
-    border: 1px solid #414559;
+    border: 1px solid #838BA7;
     border-radius: 2px;
     padding: 2px;
     min-width: 30px;
@@ -1481,12 +1488,6 @@ QStatusBar::item
     border: 0px transparent;
 }
 
-QFrame[height="3"],
-QFrame[width="3"]
-{
-    background-color: #737994;
-}
-
 QAbstractScrollArea
 {
     border-radius: 2px;
@@ -1573,7 +1574,7 @@ QDoubleSpinBox
     padding-right: 0px;
     background-color: #232634;
     border-style: solid;
-    border: 1px solid #414559;
+    border: 1px solid #838BA7;
     border-radius: 2px;
     color: #c6d0f5;
 }

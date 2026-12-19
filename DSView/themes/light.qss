@@ -72,7 +72,7 @@ QPushButton#flat:hover
 
 QCheckBox
 {
-    spacing: 0px;
+    spacing: 5px;
     outline: none;
     color: #2A2A2A;
     margin-bottom: 2px;
@@ -1034,6 +1034,12 @@ QDockWidget
     titlebar-normal-icon: url(:/light/transparent.svg);
 }
 
+QDockWidget::title {
+  background-color: #F8F8F8;
+  padding-top: 7px;
+  border: 1px solid #B4B4B4;
+}
+
 QDockWidget::close-button,
 QDockWidget::float-button
 {
@@ -1044,27 +1050,27 @@ QDockWidget::float-button
 
 QDockWidget::float-button
 {
-    image: url(:/dark/undock.svg);
+    image: url(:/light/undock.svg);
 }
 
 QDockWidget::float-button:hover
 {
-    image: url(:/dark/undock-hover.svg) ;
+    image: url(:/light/undock-hover.svg) ;
 }
 
 QDockWidget::close-button
 {
-    image: url(:/dark/close.svg) ;
+    image: url(:/light/close.svg) ;
 }
 
 QDockWidget::close-button:hover
 {
-    image: url(:/dark/close-hover.svg) ;
+    image: url(:/light/close-hover.svg) ;
 }
 
 QDockWidget::close-button:pressed
 {
-    image: url(:/dark/close-pressed.svg) ;
+    image: url(:/light/close-pressed.svg) ;
 }
 
 QTreeView,
