@@ -52,6 +52,7 @@ moc_*.cpp_parameters
 
 DSView-prj
 build/*
+build-macos/
 build.dir*
 .cache/*
 share

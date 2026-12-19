@@ -653,6 +653,12 @@ QString GetAppDataDir()
 #else
 
 #ifdef Q_OS_DARWIN
+    // DSView.app/Contents/Resources, next to Contents/MacOS
+    QDir bundle(QCoreApplication::applicationDirPath() + "/../Resources");
+    if (bundle.exists("res")){
+        return QDir::cleanPath(bundle.absolutePath());
+    }
+
     QDir dir1(QCoreApplication::applicationDirPath());
     //"./res" is not exists
     if (dir1.cd("res") == false){
