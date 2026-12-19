@@ -549,7 +549,7 @@
     },
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "Data Bits"
+        "text": "Data Bits: "
     },
     {
         "id": "IDS_DLG_INV",
@@ -997,7 +997,7 @@
     },
     {
         "id": "IDS_DLG_BUS_PARTIAL",
-        "text": "Only the master analyzer can trigger, so the trigger ignores %1 and fires whatever the levels there. The hex value shows 0 for ignored bits."
+        "text": "Only the master analyzer can trigger, so the trigger ignores %1 and fires regardless of their levels. The hex value shows 0 for ignored bits."
     },
     {
         "id": "IDS_DLG_BUS_NO_TRIGGER",
@@ -1012,8 +1012,8 @@
         "text": "Sets the simple trigger of the bus channels:"
     },
     {
-        "id": "IDS_DLG_BUS_STAGE",
-        "text": "Stage %1 · %2 · %3"
+        "id": "IDS_DLG_BUS_STAGE_TARGET",
+        "text": "Sets the bus channels in stage %1:"
     },
     {
         "id": "IDS_DLG_BUS_SELECT_STAGE",
@@ -1041,7 +1041,11 @@
     },
     {
         "id": "IDS_DLG_BUS_EDGES",
-        "text": "Replaces %1 data-channel edge condition(s) with levels."
+        "text": "Replaces %1 edge conditions on data channels with levels."
+    },
+    {
+        "id": "IDS_DLG_BUS_EDGES_ONE",
+        "text": "Replaces 1 edge condition on a data channel with a level."
     },
     {
         "id": "IDS_DLG_BUS_CHANGED",
