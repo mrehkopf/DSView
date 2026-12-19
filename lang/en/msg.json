@@ -420,6 +420,10 @@
         "text": "Sync trigger was not reported by both the master and %1. Only manual alignment applied to %1."
     },
     {
+        "id": "IDS_MSG_STACKING_SECONDARY_NO_DATA",
+        "text": "%1 sent no data: it never saw the sync trigger. Check that %2's trigger output is wired to %1's sync input (%3), and that the master in Stacking settings is the analyzer whose trigger output is wired."
+    },
+    {
         "id": "IDS_MSG_STACKING_REMAP_REQUIRED_LOAD",
         "text": "The analyzers saved in this stacking session were not found. Open Stacking settings and remap the master and secondary devices to use the saved setup."
     },

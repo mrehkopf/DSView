@@ -129,6 +129,7 @@ private:
     void append_note(const QString &message);
     void append_coverage_warnings(const std::vector<LogicStackingChannel> &visible_map);
     bool triggers_aligned(const SourceBuffer &secondary) const;
+    bool never_triggered(const SourceBuffer &secondary) const;
     int64_t manual_shift_samples(const SourceBuffer &secondary) const;
     int64_t shift_samples(SourceBuffer &secondary);
     void collect_reference_edges(const SourceBuffer &source,
