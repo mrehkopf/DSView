@@ -13,11 +13,11 @@ bus bits. Other channels, clock conditions, operators, and stages are preserved.
 The hex field displays **Don't care** when every mapped data bit is ignored.
 
 In simple mode, Apply updates the High/Low buttons for the mapped data channels.
-In advanced mode, select an active stage tab and choose Pattern 0 or Pattern 1 in
-the bus editor. The matching headings above the binary fields identify each
-pattern. Apply updates that pattern's binary fields. Its comparison
-operator, AND/OR setting, counter, and other stages remain unchanged. The bus
-editor shows the current stage and comparison context.
+In advanced mode, select the stage (with more than one stage, by its tab above
+the stage editor) and choose Pattern 0 or Pattern 1 in the bus editor. The
+matching headings above the binary fields identify each pattern. Apply updates
+that pattern's binary fields. Its comparison operator, AND/OR setting, counter,
+and other stages remain unchanged. The bus editor names the stage it writes to.
 
 D0 is the least significant bit, independently of physical channel numbers or
 waveform row order. Channel assignments come from the selected decoder's

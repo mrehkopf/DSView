@@ -37,6 +37,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QScrollArea>
+#include <QTabWidget>
 #include <vector>
 #include "../ui/dscombobox.h"
 #include "../interface/icallbacks.h"
@@ -49,6 +50,9 @@ namespace pv {
 class SigSession;
 
 namespace dock {
+
+// The advanced and serial editors, one shown at a time (triggerdock.cpp).
+class PageStack;
 
 class TriggerDock : public QScrollArea, public IUiWindow
 {
@@ -212,6 +216,12 @@ private:
     // What screen readers announce for fields whose visible label doesn't
     // say it all: stage, pattern and channel range.
     void update_accessible_names();
+    // A tab for each active stage, and none at all for a single stage.
+    void update_stage_tabs();
+    void update_stage_tabs_style();
+    // Tab through the stage count, the bus editor and the stage editor in
+    // the order they appear.
+    void update_tab_order();
 
     SigSession *_session;
 
@@ -219,7 +229,7 @@ private:
     QWidget *_widget;
 
     // The trigger type: simple, advanced (stages) or serial. The advanced
-    // and serial editors are the two pages of _adv_tabWidget, and these
+    // and serial editors are the two pages of _adv_pages, and these
     // buttons pick the page, so the type is always the one chosen here.
     QRadioButton *_simple_radioButton;
     QRadioButton *_adv_radioButton;
@@ -265,7 +275,8 @@ private:
     QVector <DsComboBox *> _inv1_comboBox_list;
     QVector <QCheckBox *> _contiguous_checkbox_list;
 
-    QTabWidget *_adv_tabWidget;
+    // The stage editor and the serial editor, as tall as the one shown.
+    PageStack *_adv_pages;
     QGroupBox *_serial_groupBox;
     QLabel *_serial_start_label;
     PopupLineEdit *_serial_start_lineEdit;

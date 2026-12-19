@@ -560,6 +560,10 @@
         "text": "Zähler"
     },
     {
+        "id": "IDS_DLG_COUNTER_LABEL",
+        "text": "Zähler: "
+    },
+    {
         "id": "IDS_DLG_CONTIGUOUS",
         "text": "Aufeinanderfolgend"
     },
