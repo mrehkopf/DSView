@@ -34,6 +34,10 @@
 #include <algorithm>
 #include <QFont>
 #include <QScrollBar>
+#include <QKeyEvent>
+#include <QFocusEvent>
+#include <QHelpEvent>
+#include <QToolTip>
 
 #include "view.h"
 #include "trace.h"
@@ -64,6 +68,11 @@ Header::Header(View &parent) :
     _nameFlag = false;
     _context_trace = NULL;
     _mouse_is_down = false;
+    _key_channel = -1;
+
+    // Reached with Tab only: a click on a trigger glyph keeps the keyboard
+    // shortcuts (F, R, ...) of the main window working.
+    setFocusPolicy(Qt::TabFocus);
     
     nameEdit = new PopupLineEdit(this);
     nameEdit->setFixedWidth(100);
@@ -86,6 +95,10 @@ Header::~Header()
 
 void Header::retranslateUi()
 {
+    setAccessibleName(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_NAME), "Channels"));
+    setAccessibleDescription(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_KEYS),
+        "Up and Down choose a channel. Set its trigger with R (rising edge), F (falling edge), "
+        "1 (high), 0 (low) or C (rising or falling edge); X clears it."));
     update();
 }
 
@@ -165,7 +178,160 @@ void Header::paintEvent(QPaintEvent*)
         t->paint_label(painter, w, dragging ? QPoint(-1, -1) : _mouse_point, fore);
 	}
 
+    // Keyboard focus: a frame around the channel the keys act on.
+    if (hasFocus()) {
+        if (LogicSignal *signal = keyboard_signal(keyboard_signals())) {
+            const int half = signal->get_totalHeight() / 2;
+            painter.setPen(QPen(palette().color(QPalette::Highlight), 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(QRectF(1, signal->get_y() - half + 1, w - 2, 2 * half - 2), 2, 2);
+        }
+    }
+
 	painter.end();
+}
+
+std::vector<LogicSignal*> Header::keyboard_signals()
+{
+    std::vector<LogicSignal*> signals_;
+    std::vector<Trace*> traces;
+    _view.get_traces(ALL_VIEW, traces);
+    for (auto t : traces) {
+        if (t->signal_type() == SR_CHANNEL_LOGIC)
+            signals_.push_back(static_cast<LogicSignal*>(t));
+    }
+    std::stable_sort(signals_.begin(), signals_.end(),
+        [](LogicSignal *a, LogicSignal *b) { return a->get_y() < b->get_y(); });
+    return signals_;
+}
+
+LogicSignal *Header::keyboard_signal(const std::vector<LogicSignal*> &signals_)
+{
+    for (auto s : signals_) {
+        if (s->get_index() == _key_channel)
+            return s;
+    }
+    return NULL;
+}
+
+void Header::ensure_visible(LogicSignal *signal)
+{
+    QScrollBar *bar = _view.verticalScrollBar();
+    const int half = signal->get_totalHeight() / 2;
+    const int top = signal->get_y() - half;
+    const int bottom = signal->get_y() + half;
+    if (top < 0)
+        bar->setValue(bar->value() + top);
+    else if (bottom > height())
+        bar->setValue(bar->value() + bottom - height());
+}
+
+void Header::keyPressEvent(QKeyEvent *event)
+{
+    const auto signals_ = keyboard_signals();
+    if (signals_.empty() ||
+        (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
+
+    LogicSignal *current = keyboard_signal(signals_);
+    int pos = -1;
+    for (size_t i = 0; i < signals_.size(); i++) {
+        if (signals_[i] == current)
+            pos = (int)i;
+    }
+    const int last = (int)signals_.size() - 1;
+
+    // The same letters as the advanced trigger's patterns.
+    int trig = -1;
+    switch (event->key()) {
+    case Qt::Key_Up:     pos = pos < 0 ? last : std::max(0, pos - 1); break;
+    case Qt::Key_Down:   pos = pos < 0 ? 0 : std::min(last, pos + 1); break;
+    case Qt::Key_Home:   pos = 0; break;
+    case Qt::Key_End:    pos = last; break;
+    case Qt::Key_R:      trig = LogicSignal::POSTRIG; break;
+    case Qt::Key_F:      trig = LogicSignal::NEGTRIG; break;
+    case Qt::Key_1:      trig = LogicSignal::HIGTRIG; break;
+    case Qt::Key_0:      trig = LogicSignal::LOWTRIG; break;
+    case Qt::Key_C:      trig = LogicSignal::EDGTRIG; break;
+    case Qt::Key_X:
+    case Qt::Key_Delete:
+    case Qt::Key_Backspace:
+                         trig = LogicSignal::NONTRIG; break;
+    default:
+        QWidget::keyPressEvent(event);
+        return;
+    }
+
+    if (trig >= 0) {
+        // As with the mouse: not while capturing, and only for the simple
+        // trigger. Otherwise the main window's shortcuts get the key.
+        SigSession &session = _view.session();
+        if (session.is_working() || session.is_adv_trigger()) {
+            QWidget::keyPressEvent(event);
+            return;
+        }
+        if (pos < 0)
+            pos = 0;
+        signals_[pos]->set_trig(trig);
+    }
+
+    _key_channel = signals_[pos]->get_index();
+    ensure_visible(signals_[pos]);
+    update();
+    event->accept();
+}
+
+bool Header::event(QEvent *event)
+{
+    if (event->type() != QEvent::ToolTip)
+        return QWidget::event(event);
+
+    // The trigger glyphs name their condition and key, in the trigger dock's
+    // legend wording ("R: Rising edge").
+    const auto help = static_cast<QHelpEvent *>(event);
+    const QStringList legend = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_NOTE_LABEL),
+        "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising/Falling edge"))
+        .split(QLatin1Char('\n'));
+    const struct { LogicSignal::LogicSetRegions region; int line; } glyphs[] = {
+        {LogicSignal::POSTRIG, 3}, {LogicSignal::HIGTRIG, 2}, {LogicSignal::NEGTRIG, 4},
+        {LogicSignal::LOWTRIG, 1}, {LogicSignal::EDGTRIG, 5},
+    };
+    for (auto s : keyboard_signals()) {
+        for (const auto &g : glyphs) {
+            if (g.line < legend.size() &&
+                s->get_rect(g.region, s->get_y(), width()).contains(help->pos())) {
+                QToolTip::showText(help->globalPos(), legend.at(g.line), this);
+                return true;
+            }
+        }
+    }
+    QToolTip::hideText();
+    event->ignore();
+    return true;
+}
+
+void Header::focusInEvent(QFocusEvent *event)
+{
+    // Start on the topmost channel in view, so the frame shows at once.
+    const auto signals_ = keyboard_signals();
+    if (!keyboard_signal(signals_)) {
+        for (auto s : signals_) {
+            if (s->get_y() - s->get_totalHeight() / 2 >= 0) {
+                _key_channel = s->get_index();
+                break;
+            }
+        }
+    }
+    update();
+    QWidget::focusInEvent(event);
+}
+
+void Header::focusOutEvent(QFocusEvent *event)
+{
+    update();
+    QWidget::focusOutEvent(event);
 }
 
 void Header::mouseDoubleClickEvent(QMouseEvent *event)
