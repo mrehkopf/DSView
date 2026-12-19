@@ -175,17 +175,31 @@ find "$app" -type l ! -exec test -e {} \; -print -delete
 # Nothing may load from outside the bundle or the system
 #-------------------------------------------------------------------------------
 echo "== Checking library references"
+# Names outside the bundle and the system
+outside() { grep -v -e '^@' -e '^/usr/lib/' -e '^/System/' || true; }
 bad=0
 while IFS= read -r -d '' f; do
     if ! is_macho "$f"; then
         continue
     fi
-    refs=$(otool -L "$f" | tail -n +2 | awk '{print $1}' \
-           | grep -v -e '^@' -e '^/usr/lib/' -e '^/System/' || true)
-    if [ -n "$refs" ]; then
-        echo "error: ${f#"$app"/} uses: $refs" >&2
-        bad=1
+    # macdeployqt sometimes copies a library without renaming it (QtDBus).
+    id=$(otool -D "$f" | tail -n +2)
+    if [ -n "$(printf '%s\n' "$id" | outside)" ]; then
+        install_name_tool -id "@executable_path/../${f#"$contents"/}" "$f"
     fi
+    # A reference to a library the bundle has: point it there.
+    for ref in $(otool -L "$f" | tail -n +2 | awk '{print $1}' | outside); do
+        case "$ref" in
+            *.framework/*) inside=$(printf '%s\n' "$ref" | sed -E 's#.*/([^/]+\.framework/)#\1#') ;;
+            *)             inside=${ref##*/} ;;
+        esac
+        if [ -e "$contents/Frameworks/$inside" ]; then
+            install_name_tool -change "$ref" "@executable_path/../Frameworks/$inside" "$f"
+        else
+            echo "error: ${f#"$app"/} uses $ref" >&2
+            bad=1
+        fi
+    done
     for rpath in $(otool -l "$f" | awk '/cmd LC_RPATH/ {getline; getline; print $2}'); do
         case "$rpath" in
             @*) ;;
