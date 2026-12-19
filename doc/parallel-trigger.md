@@ -2,8 +2,9 @@
 
 Configure a **Parallel** decoder, then open **Trigger Setting**. The **Parallel
 bus** section lists configured parallel decoder instances, including ones set up
-before the first capture. Select a bus, enter a hexadecimal value (with or without
-`0x`), and press **Apply** or Enter.
+before the first capture; until there is one, a line saying so stands in for the
+section. Select a bus, enter a hexadecimal value (with or without `0x`), and press
+**Apply** or Enter.
 
 Press **Clear** to set all mapped data channels to don't-care (`X`). This works
 even when the hex field is empty or invalid. In simple mode it clears those
