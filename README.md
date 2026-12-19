@@ -353,11 +353,12 @@ trigger alignment, and the drift that was applied, are only written to the log
 # Appearance
 
 Choose **Display → Themes → System** to use the Qt widget style and palette
-configured by your desktop, including Kvantum. On Linux, restart DSView after
-switching between System and a bundled theme to apply window decorations and
-transparency. System mode uses native Linux window decorations and lets the
-style manage window and dialog backgrounds. The waveform canvas keeps an opaque
-background from the system palette for readability.
+configured by your desktop, including Kvantum. On Linux and macOS, restart
+DSView after switching between System and a bundled theme to apply window
+decorations and transparency. System mode uses the native window frames and
+lets the style manage window and dialog backgrounds. The waveform canvas keeps
+an opaque background from the system palette for readability. On macOS, System
+is the default theme.
 
 For Kvantum, install the plugin matching DSView's Qt version (Qt 6 for the default
 build), and select it in your desktop's Qt style settings. You can also launch

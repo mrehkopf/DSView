@@ -286,7 +286,12 @@ static void _saveDockOptions(DockOptions &o, QSettings &st, const char *group)
 static void _loadFrame(FrameOptions &o, QSettings &st)
 {
     st.beginGroup("MainFrame");
+#ifdef Q_OS_DARWIN
+    // The native look and window frame fit in on macOS.
+    getFiled("style", st, o.style, THEME_STYLE_SYSTEM);
+#else
     getFiled("style", st, o.style, THEME_STYLE_DARK);
+#endif
     getFiled("language", st, o.language, -1);
     getFiled("isMax", st, o.isMax, false);
     getFiled("left", st, o.left, 0);
