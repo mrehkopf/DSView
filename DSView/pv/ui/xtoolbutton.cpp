@@ -23,7 +23,9 @@
 #include <QMenu>
 #include <QApplication>
 #include <QTimer>
-#include "../log.h" 
+#include <QStylePainter>
+#include <QStyleOptionToolButton>
+#include "../log.h"
 
 #ifdef _WIN32
 #include "../winnativewidget.h"
@@ -33,7 +35,22 @@ namespace
 {
     static int _click_times = 0;
     static XToolButton *_lst_button = NULL;
-} 
+
+    // The text as shown with shortcuts not underlined: "&&" is an '&',
+    // any other '&' marks the shortcut and isn't shown.
+    QString text_without_mnemonic(const QString &text)
+    {
+        QString s;
+        s.reserve(text.size());
+
+        for (int i = 0; i < text.size(); i++){
+            if (text[i] == QLatin1Char('&') && i + 1 < text.size())
+                i++;
+            s.append(text[i]);
+        }
+        return s;
+    }
+}
 
 XToolButton::XToolButton(QWidget *parent)
     :QToolButton(parent)
@@ -85,6 +102,25 @@ void XToolButton::mousePressEvent(QMouseEvent *event)
 #else
     QToolButton::mousePressEvent(event);
 #endif
+}
+
+void XToolButton::paintEvent(QPaintEvent *event)
+{
+    (void)event;
+
+    QStylePainter p(this);
+    QStyleOptionToolButton opt;
+    initStyleOption(&opt);
+
+    // Qt sizes a tool button for its text without the shortcut's '&', but
+    // elides the label once the text with the '&' is wider than its room,
+    // so a label that fits can come out cut, like "函数...N)" for "函数 (&N)".
+    // Where the style doesn't underline shortcuts, the '&' isn't drawn
+    // anyway: leave it out, so the label is measured as it is sized.
+    if (!style()->styleHint(QStyle::SH_UnderlineShortcut, &opt, this))
+        opt.text = text_without_mnemonic(opt.text);
+
+    p.drawComplexControl(QStyle::CC_ToolButton, opt);
 }
 
 void XToolButton::mouseReleaseEvent(QMouseEvent *event)

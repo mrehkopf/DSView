@@ -463,6 +463,22 @@
         "text": "已跳过 %1 的堆叠参考对齐：参考边沿时序不一致（典型偏差 %2 样本）。"
     },
     {
+        "id": "IDS_MSG_DRIVER_HINT_TITLE",
+        "text": "硬件驱动提示"
+    },
+    {
+        "id": "IDS_MSG_DRIVER_HINT_WIN",
+        "text": "DreamSourceLab 硬件需要安装 WinUSB 驱动才能被 Windows 识别。如果设备列表中没有您的设备，请为其安装 WinUSB 驱动（例如使用免费工具 Zadig），然后重新连接设备。"
+    },
+    {
+        "id": "IDS_MSG_DRIVER_HINT_LINUX",
+        "text": "DreamSourceLab 硬件需要一条授予 USB 访问权限的 udev 规则，但本系统中未找到该规则。请创建 /etc/udev/rules.d/60-dreamsourcelab.rules，写入下面这一行，然后运行 'sudo udevadm control --reload-rules'：\n\nSUBSYSTEM==\"usb\", ATTRS{idVendor}==\"2a0e\", MODE=\"0666\""
+    },
+    {
+        "id": "IDS_MSG_DRIVER_HINT_LINUX_BUNDLED",
+        "text": "DreamSourceLab 硬件需要一条授予 USB 访问权限的 udev 规则，但本系统中未找到该规则（运行 AppImage 时属于正常情况）。要安装该规则，请运行：\n\nsudo cp \"%1\" /etc/udev/rules.d/ && sudo udevadm control --reload-rules"
+    },
+    {
         "id": "IDS_MSG_IDENTIFY_FAILED",
         "text": "无法控制设备的指示灯。它可能未连接，或正被其他程序使用。"
     }
