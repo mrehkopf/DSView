@@ -99,13 +99,30 @@ the active local session, such as an ssh login, do not get access.
 
 On macOS, open the disk image and drag DSView to Applications. The app runs on
 Apple Silicon Macs with macOS 15 (Sequoia) or later and needs nothing else
-installed. It is not signed with an Apple Developer ID, so macOS refuses to open
-it at first. Allow it under System Settings > Privacy & Security ("Open
-Anyway"), or remove the quarantine flag in a terminal:
+installed.
+
+DSView is not signed with an Apple Developer ID, which takes a paid Apple
+membership, so macOS won't open a downloaded copy until you allow it. The app is
+built from this repository's source by its GitHub Actions workflow. To allow it:
+
+1. Open DSView from Applications. macOS says it could not verify that DSView is
+   free of malware and doesn't open it. Close the message without deleting the
+   app.
+2. Open System Settings > Privacy & Security and scroll down to Security, which
+   now mentions DSView. Click "Open Anyway". The button is only there for about
+   an hour after you tried to open the app.
+3. Confirm in the dialog that follows and enter your password or use Touch ID.
+   DSView then starts.
+
+macOS asks again for each new version you download. Instead of these steps you
+can also remove the quarantine flag in a terminal:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/DSView.app
 ```
+
+If macOS says instead that DSView "is damaged and can't be opened", the
+download is incomplete or was changed. Download it again.
 
 `dsview-ctl` is inside the app, at
 `/Applications/DSView.app/Contents/MacOS/dsview-ctl`.
