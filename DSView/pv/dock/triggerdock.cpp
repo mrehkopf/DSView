@@ -38,6 +38,7 @@
 #include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QTabBar>
+#include <QStackedLayout>
 #include <math.h>
 #include <algorithm>
 #include <libsigrok.h>
@@ -70,6 +71,23 @@ QString bus_text(const char *key, const char *fallback)
 
 const QString AllDontCare = QStringLiteral("X X X X X X X X X X X X X X X X");
 
+// "X: Don't care" -> "X:" and "Don't care"; a line without a colon is
+// all meaning.
+void split_legend_line(const QString &line, QString &code, QString &meaning)
+{
+    int colon = line.indexOf(QLatin1Char(':'));
+    const int wide = line.indexOf(QChar(0xFF1A));
+    if (colon < 0 || (wide >= 0 && wide < colon))
+        colon = wide;
+    if (colon < 0) {
+        code.clear();
+        meaning = line.trimmed();
+        return;
+    }
+    code = line.left(colon + 1);
+    meaning = line.mid(colon + 1).trimmed();
+}
+
 // The channels with a condition, without the don't-care ones.
 trigger::ChannelPattern conditions_only(const trigger::ChannelPattern &pattern)
 {
@@ -81,6 +99,94 @@ trigger::ChannelPattern conditions_only(const trigger::ChannelPattern &pattern)
     return result;
 }
 }
+
+namespace {
+// The stage and serial editors' layout: as wide as the wider one, so
+// switching between them doesn't resize the dock, but only as tall as the
+// one shown. A plain QStackedLayout takes the tallest page (a layout's own
+// height for a width is what its parent asks, not the widget's), and the
+// QTabWidget used before also counted its hidden tab bar: both editors'
+// frames had empty room at the bottom.
+class PageLayout : public QStackedLayout
+{
+public:
+    QSize sizeHint() const override { return fit(&QWidget::sizeHint); }
+    QSize minimumSize() const override { return fit(&QWidget::minimumSizeHint); }
+    bool hasHeightForWidth() const override
+    {
+        return currentWidget() && currentWidget()->hasHeightForWidth();
+    }
+    int heightForWidth(int width) const override
+    {
+        return currentWidget() ? currentWidget()->heightForWidth(width) : -1;
+    }
+
+private:
+    QSize fit(QSize (QWidget::*hint)() const) const
+    {
+        QSize size(0, 0);
+        for (int i = 0; i < count(); i++)
+            size.setWidth(std::max(size.width(), (widget(i)->*hint)().width()));
+        if (currentWidget())
+            size.setHeight((currentWidget()->*hint)().height());
+        return size;
+    }
+};
+
+// The stages. With its tab bar hidden (a single stage) the stage editor
+// fills the tab widget, but QTabWidget still asks for 10px more height than
+// it gives it, which showed as empty room under the last row. The widths
+// stay QTabWidget's, so the dock keeps its width whatever the stage count.
+class StageTabs : public QTabWidget
+{
+public:
+    explicit StageTabs(QWidget *parent) : QTabWidget(parent) {}
+    QSize sizeHint() const override { return fit(QTabWidget::sizeHint(), &QWidget::sizeHint); }
+    QSize minimumSizeHint() const override
+    {
+        return fit(QTabWidget::minimumSizeHint(), &QWidget::minimumSizeHint);
+    }
+    int heightForWidth(int width) const override
+    {
+        const int page = bare() ? currentWidget()->heightForWidth(width) : -1;
+        return page >= 0 ? page : QTabWidget::heightForWidth(width);
+    }
+
+private:
+    bool bare() const { return tabBar()->isHidden() && currentWidget(); }
+    QSize fit(QSize size, QSize (QWidget::*hint)() const) const
+    {
+        if (bare())
+            size.setHeight((currentWidget()->*hint)().height());
+        return size;
+    }
+};
+}
+
+class PageStack : public QWidget
+{
+public:
+    explicit PageStack(QWidget *parent) : QWidget(parent), _layout(new PageLayout())
+    {
+        _layout->setContentsMargins(0, 0, 0, 0);
+        setLayout(_layout);
+    }
+    QStackedLayout *stack() const { return _layout; }
+    void addWidget(QWidget *page) { _layout->addWidget(page); }
+    void removeWidget(QWidget *page) { _layout->removeWidget(page); }
+    QWidget *widget(int index) const { return _layout->widget(index); }
+    int count() const { return _layout->count(); }
+    void setCurrentIndex(int index)
+    {
+        // The height follows the page.
+        _layout->setCurrentIndex(index);
+        _layout->invalidate();
+        updateGeometry();
+    }
+
+private:
+    PageLayout *_layout;
+};
 
 const int TriggerDock::MinTrigPosition = 1;
 
@@ -97,7 +203,9 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _bus_group = nullptr;
     _bus_hint = nullptr;
     _summary_row = nullptr;
+    _measure_label = nullptr;
     _applying_bus = false;
+    _preferred_width = 0;
     this->setWidgetResizable(true);
     // update_min_width() keeps the dock wide enough instead.
     this->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -113,6 +221,10 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _is_serial_val_setting = false;
 
     _widget = new QWidget(this);
+    _measure_label = new QLabel(_widget);
+    _measure_label->setWordWrap(true);
+    _measure_label->setTextFormat(Qt::PlainText);
+    _measure_label->hide();
     _simple_radioButton = new QRadioButton(_widget);
     _simple_radioButton->setChecked(true);
     _adv_radioButton = new QRadioButton(_widget);
@@ -130,7 +242,11 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _clear_all_button = new QPushButton(_summary_row);
     auto summary_layout = new QHBoxLayout(_summary_row);
     summary_layout->setContentsMargins(0, 0, 0, 0);
-    summary_layout->addWidget(_summary_label, 1);
+    // At the top of the lines kept for it (update_text_reserves()). Placed
+    // there rather than aligned there: Qt pads top-aligned text, which a
+    // reserve in whole lines would have to guess.
+    summary_layout->addWidget(_summary_label, 1, Qt::AlignTop);
+    _summary_label->installEventFilter(this);
     summary_layout->addWidget(_clear_all_button, 0, Qt::AlignTop);
     connect(_clear_all_button, SIGNAL(clicked()), this, SLOT(clear_all_triggers()));
 
@@ -156,16 +272,18 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     stages_comboBox->setDisabled(true);
     _stages_label->setBuddy(stages_comboBox);
 
-    _adv_tabWidget = new QTabWidget(_widget);
-    _adv_tabWidget->setTabPosition(QTabWidget::North);
-    _adv_tabWidget->setDisabled(true);
+    // No tabs: the radio buttons choose the page, and tabs would let viewing
+    // a page change the trigger type.
+    _adv_pages = new PageStack(_widget);
+    // Room between the bus group's frame and the stage editor's, which used
+    // to have the stage tab between them.
+    _adv_pages->setContentsMargins(0, 4, 0, 0);
+    _adv_pages->setDisabled(true);
     setup_adv_tab();
-    // The radio buttons choose the page; tabs would let viewing a page change
-    // the trigger type.
-    _adv_tabWidget->tabBar()->hide();
     setup_bus_editor();
+    update_tab_order();
 
-    connect(_adv_tabWidget, SIGNAL(currentChanged(int)), this, SLOT(update_bus_editor()));
+    connect(_adv_pages->stack(), SIGNAL(currentChanged(int)), this, SLOT(update_bus_editor()));
 
     connect(_simple_radioButton, SIGNAL(clicked()), this, SLOT(simple_trigger()));
     connect(_adv_radioButton, SIGNAL(clicked()), this, SLOT(adv_trigger()));
@@ -174,26 +292,33 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
 
 
     QVBoxLayout *layout = new QVBoxLayout(_widget);
+    // The trigger type, then what it fires on and where: more room between
+    // the two than within either, so the summary doesn't read as a fourth
+    // choice.
+    QVBoxLayout *modes_layout = new QVBoxLayout();
+    modes_layout->setSpacing(5);
+    modes_layout->addWidget(_simple_radioButton);
+    modes_layout->addWidget(_adv_radioButton);
+    modes_layout->addWidget(_serial_radioButton);
+    modes_layout->addWidget(_mode_note);
     QGridLayout *gLayout = new QGridLayout();
     gLayout->setVerticalSpacing(5);
-    gLayout->addWidget(_simple_radioButton, 0, 0, 1, 3);
-    gLayout->addWidget(_adv_radioButton, 1, 0, 1, 3);
-    gLayout->addWidget(_serial_radioButton, 2, 0, 1, 3);
-    gLayout->addWidget(_mode_note, 3, 0, 1, 3);
-    gLayout->addWidget(_summary_row, 4, 0, 1, 3);
-    gLayout->addWidget(_position_label, 5, 0);
-    gLayout->addWidget(_position_spinBox, 5, 1);
+    gLayout->addWidget(_summary_row, 0, 0, 1, 3);
+    gLayout->addWidget(_position_label, 1, 0);
+    gLayout->addWidget(_position_spinBox, 1, 1);
     //tr
-    gLayout->addWidget(new QLabel("%", _widget), 5, 2);
-    gLayout->addWidget(_position_slider, 6, 0, 1, 3);
-    gLayout->addWidget(_stages_label, 7, 0);
-    gLayout->addWidget(stages_comboBox, 7, 1);
+    gLayout->addWidget(new QLabel("%", _widget), 1, 2);
+    gLayout->addWidget(_position_slider, 2, 0, 1, 3);
+    gLayout->addWidget(_stages_label, 3, 0);
+    gLayout->addWidget(stages_comboBox, 3, 1);
     gLayout->setColumnStretch(2, 1);
 
+    layout->addLayout(modes_layout);
+    layout->addSpacing(8);
     layout->addLayout(gLayout);
     layout->addWidget(_bus_group);
     layout->addWidget(_bus_hint);
-    layout->addWidget(_adv_tabWidget);
+    layout->addWidget(_adv_pages);
     layout->addStretch(1);
     _widget->setLayout(layout);
 
@@ -238,10 +363,8 @@ void TriggerDock::retranslateUi()
     _serial_hex_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_HEX), "Hex:"));
     _serial_hex_checkbox->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_INPUT_AS_HEX), "Input in hex format"));
 
-    _adv_tabWidget->setTabText(0, L_S(STR_PAGE_DLG, S_ID(IDS_DLG_STAGE_TRIGGER), "Stage Trigger"));
-    _adv_tabWidget->setTabText(1, L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_TRIGGER), "Serial Trigger"));
     const QString legend = legend_lines().join(QLatin1Char('\n'));
-    _serial_note_label->setText(legend_text());
+    update_legends();
     for (auto field : {_serial_start_lineEdit, _serial_stop_lineEdit, _serial_edge_lineEdit, _serial_value_lineEdit})
         field->setToolTip(legend);
     if (_cur_ch_num == 32) {
@@ -272,15 +395,12 @@ void TriggerDock::retranslateUi()
         box->setToolTip(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CONTIGUOUS_HELP),
             "The matches must be on consecutive samples, for example a level that lasts that many samples."));
 
-    for (int i = 0; i < _count_exp_label_list.length(); i++){
-        _count_exp_label_list.at(i)->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_COUNTER), "Counter"));
-    }
+    for (auto label : _count_exp_label_list)
+        label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_COUNTER_LABEL), "Counter: "));
 
     for (auto box : _contiguous_checkbox_list)
         box->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CONTIGUOUS), "Contiguous"));
 
-    for (auto label : _stage_note_label_list)
-        label->setText(legend_text());
     _clear_all_button->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_CLEAR_ALL), "Clear all"));
     _clear_all_button->setToolTip(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_CLEAR_ALL_HELP),
         "Remove every channel's trigger condition."));
@@ -296,10 +416,11 @@ void TriggerDock::retranslateUi()
 
 namespace {
     // A label as part of a spoken name: "Start Flag: " -> "Start Flag"
+    // (Chinese labels end in a full-width colon).
     QString spoken(const QString &label)
     {
         QString text = label.trimmed();
-        if (text.endsWith(QLatin1Char(':')))
+        if (text.endsWith(QLatin1Char(':')) || text.endsWith(QChar(0xFF1A)))
             text.chop(1);
         return text.trimmed();
     }
@@ -382,14 +503,32 @@ void TriggerDock::update_accessible_names()
 }
 
 void TriggerDock::reStyle()
-{     
+{
+    update_stage_tabs_style();
+    update_min_width();
+}
+
+void TriggerDock::update_stage_tabs_style()
+{
+    // The themes pad a tab pane on the right, so the stage editor's frame
+    // ended short of the bus group's right above it, and shift it up 1px
+    // under its tab bar, which without the bar put the frame's top edge out
+    // of view. The System theme draws a frame of its own around the pane.
+    QString style;
+    if (!AppConfig::Instance().IsSystemStyle()) {
+        style = QStringLiteral("QTabWidget::pane { padding-right: 0px; }");
+        if (_stage_tabWidget->count() < 2)
+            style += QStringLiteral(" QTabWidget::pane:top { top: 0px; }");
+    }
+    if (_stage_tabWidget->styleSheet() != style)
+        _stage_tabWidget->setStyleSheet(style);
 }
 
 void TriggerDock::simple_trigger()
 {
     _stages_label->setDisabled(true);
     stages_comboBox->setDisabled(true);
-    _adv_tabWidget->setDisabled(true);
+    _adv_pages->setDisabled(true);
     update_mode_sections();
     update_bus_editor();
     update_trigger_mode();
@@ -406,7 +545,7 @@ void TriggerDock::update_mode_sections()
     _stages_label->setVisible(stages);
     stages_comboBox->setVisible(stages);
     update_bus_visibility();
-    _adv_tabWidget->setVisible(!simple);
+    _adv_pages->setVisible(!simple);
     update_summary();
     update_min_width();
 }
@@ -418,7 +557,38 @@ void TriggerDock::update_min_width()
         return;
     _widget->layout()->activate();
     const int scrollbar = verticalScrollBar()->sizeHint().width();
-    setMinimumWidth(_widget->minimumSizeHint().width() + scrollbar + 2 * frameWidth());
+    const int chrome = scrollbar + 2 * frameWidth();
+    setMinimumWidth(_widget->minimumSizeHint().width() + chrome);
+
+    // It asks for the width of its widest parts, the stage editor and the
+    // bus editor, shown or not, so switching the trigger type doesn't resize
+    // it, in any language. Wrapped text (the summary, the hints) wraps to
+    // that; left to QScrollArea, the dock asked for whatever width its text
+    // wanted before it was first shown, and kept it.
+    const QMargins margins = _widget->layout()->contentsMargins();
+    // Pages not shown yet keep the sizes their inner layouts cached before
+    // UpdateFont() set the pattern fields' widths (Qt revalidates nested
+    // layouts when a widget is shown), and would measure narrower than they
+    // show.
+    for (QWidget *page : {_stage_tabWidget->currentWidget(), static_cast<QWidget *>(_serial_groupBox)}) {
+        if (page && page->layout())
+            page->layout()->activate();
+    }
+    const int widest = std::max(_adv_pages->minimumSizeHint().width(), _bus_group->minimumSizeHint().width());
+    const int preferred = std::max(minimumWidth(), widest + margins.left() + margins.right() + chrome);
+    if (preferred != _preferred_width) {
+        _preferred_width = preferred;
+        updateGeometry();
+    }
+    update_text_reserves();
+}
+
+QSize TriggerDock::sizeHint() const
+{
+    QSize size = QScrollArea::sizeHint();
+    if (_preferred_width > 0)
+        size.setWidth(_preferred_width);
+    return size;
 }
 
 void TriggerDock::update_bus_visibility()
@@ -439,16 +609,112 @@ void TriggerDock::update_bus_metrics()
     const QFontMetrics fm(_bus_group->font());
     // The title sits on the frame; keep the first row clear of it.
     _bus_group->layout()->setContentsMargins(9, fm.height() + 4, 9, 9);
-    // Two lines kept for the status, so a message doesn't push the editor
-    // below down as it appears.
-    _bus_status->setMinimumHeight(2 * fm.lineSpacing());
-    // The same for the trigger summary, which grows to two lines as
-    // conditions are added and would push the bus editor down.
-    // On the row: a minimum height on the wrapped label itself would make it
+    // Qt's own minimum for the value field is the font's widest glyph, over
+    // 150px in some UI fonts, and beside German's longer button labels it
+    // set the dock's width. No more than a 32-bit value needs.
+    const QFontMetrics value_fm(_bus_value->font());
+    const int value_min = _bus_value->minimumSizeHint().width();
+    const int value_frame = value_min - value_fm.maxWidth();
+    _bus_value->setMinimumWidth(std::min(value_min,
+        value_frame + value_fm.horizontalAdvance(QStringLiteral("0xFFFFFFFF")) + 4));
+    // The lines kept for the status and the summary depend on the font too.
+    update_text_reserves();
+}
+
+QString TriggerDock::summary_sample() const
+{
+    // A bus value's summary, the usual long one: levels on the first three
+    // channels (the summary lists the lowest), and the rest.
+    const QStringList lines = legend_lines();
+    QString level;
+    for (int line : {1, 2}) {
+        QString code, meaning;
+        if (line < lines.size())
+            split_legend_line(lines.at(line), code, meaning);
+        if (meaning.size() > level.size())
+            level = meaning;
+    }
+    QVector<view::LogicSignal *> logic;
+    for (auto signal : _session->get_signals()) {
+        if (auto l = qobject_cast<view::LogicSignal *>(signal))
+            logic.push_back(l);
+    }
+    std::sort(logic.begin(), logic.end(), [](view::LogicSignal *a, view::LogicSignal *b) {
+        return a->get_index() < b->get_index();
+    });
+    QStringList items;
+    for (int i = 0; i < 3; i++) {
+        const QString name = i < logic.size() ? logic.at(i)->get_name() : QString::number(i);
+        items.push_back(QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_ITEM), "%1: %2")).arg(name, level));
+    }
+    const QString list = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_MORE), "%1 and %2 more"))
+        .arg(items.join(QStringLiteral(", "))).arg(std::max(13, (int)logic.size() - 3));
+    return QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_SUMMARY), "Triggers on %1.")).arg(list);
+}
+
+void TriggerDock::update_text_reserves()
+{
+    // The bus status and the trigger summary keep the lines their longer
+    // texts take at the dock's width, so a message appearing, or conditions
+    // being added, doesn't push the editors below down. (The warning about
+    // the secondary analyzers' channels, which only stacking shows, lists
+    // bits and may take more.)
+    if (!_bus_group || !_summary_row || !_measure_label || !_widget->layout())
+        return;
+    // The labels' own widths once they are laid out (they follow the dock's
+    // width and its scroll bar coming and going); before, what they get at
+    // the width the dock asks for, with the scroll bar.
+    const QMargins margins = _widget->layout()->contentsMargins();
+    const int content = std::max(width(), _preferred_width) - verticalScrollBar()->sizeHint().width()
+        - 2 * frameWidth() - margins.left() - margins.right();
+    auto width_of = [](const QWidget *label, int estimate) {
+        return label->isVisible() && label->width() > 1 ? label->width() : estimate;
+    };
+    // At least two lines, or what the longest text takes, measured on a
+    // hidden label set up like the real ones.
+    auto reserve_for = [this](const QLabel *label, int width, const QStringList &texts) {
+        _measure_label->setFont(label->font());
+        _measure_label->ensurePolished();
+        int height = 2 * QFontMetrics(label->font()).lineSpacing();
+        for (const QString &text : texts) {
+            _measure_label->setText(text);
+            height = std::max(height, _measure_label->heightForWidth(std::max(width, 1)));
+        }
+        return height;
+    };
+
+    using trigger::BusValueError;
+    QStringList messages;
+    for (auto error : {BusValueError::EmptyBus, BusValueError::InvalidHex, BusValueError::OutOfRange,
+                       BusValueError::UnmappedBit, BusValueError::UnavailableChannel,
+                       BusValueError::ConflictingBits, BusValueError::NoTriggerChannel})
+        messages.push_back(bus_value_error(error));
+    messages << bus_text("IDS_DLG_BUS_ACQUIRING", "Bus trigger editing is unavailable during acquisition.")
+             << bus_text("IDS_DLG_BUS_TARGET", "Bus values apply to simple triggers and active stage patterns.")
+             << bus_text("IDS_DLG_BUS_CUSTOM_HELP", "Current bits contain edges or don't-care values. Enter hex to replace them with levels.")
+             << bus_text("IDS_DLG_BUS_EDGES", "Replaces %1 edge conditions on data channels with levels.").arg(16)
+             << bus_text("IDS_DLG_BUS_EDGES_ONE", "Replaces 1 edge condition on a data channel with a level.")
+             << bus_text("IDS_DLG_BUS_CHANGED", "The bus mapping changed. Check the decoder channels and try again.");
+    // On the rows: a minimum height on a wrapped label itself would make it
     // ask for the width that fits its text into that height.
-    // Two lines plus the label's own padding (a few pixels).
-    _summary_row->setMinimumHeight(2 * QFontMetrics(_summary_label->font()).lineSpacing() + 6);
-    _summary_label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    auto bus_layout = qobject_cast<QGridLayout *>(_bus_group->layout());
+    const QMargins group_margins = bus_layout->contentsMargins();
+    const int status_width = width_of(_bus_status, content - group_margins.left() - group_margins.right());
+    bus_layout->setRowMinimumHeight(BusStatusRow, reserve_for(_bus_status, status_width, messages));
+
+    const int summary_width = width_of(_summary_label,
+        content - _clear_all_button->sizeHint().width() - _summary_row->layout()->spacing());
+    _summary_row->setMinimumHeight(reserve_for(_summary_label, summary_width, {summary_sample()}));
+}
+
+bool TriggerDock::eventFilter(QObject *watched, QEvent *event)
+{
+    // A new width for the summary or the status may change their lines. On
+    // the first show their resize comes before they count as visible.
+    if ((event->type() == QEvent::Resize || event->type() == QEvent::Show) &&
+        (watched == _summary_label || watched == _bus_status))
+        update_text_reserves();
+    return QScrollArea::eventFilter(watched, event);
 }
 
 void TriggerDock::adv_trigger()
@@ -470,7 +736,7 @@ void TriggerDock::enter_adv_mode(int page)
         simple_trigger();
         return;
     }
-    _adv_tabWidget->setCurrentIndex(page);
+    _adv_pages->setCurrentIndex(page);
     widget_enable(0);
     update_trigger_mode();
 }
@@ -528,27 +794,42 @@ void TriggerDock::widget_enable(int index)
 {
     (void) index;
 
-    int enable_stages;
     // The stage count applies to the advanced trigger only.
     const bool stages = _adv_radioButton->isChecked();
     _stages_label->setDisabled(!stages);
     stages_comboBox->setDisabled(!stages);
-    _adv_tabWidget->setDisabled(_simple_radioButton->isChecked());
-    enable_stages = stages_comboBox->currentText().toInt();
-
-    // Only the active stages have a tab.
-    for (int i = 0; i < TriggerStages; i++) {
-        const bool active = i < enable_stages;
-        _stage_tabWidget->setTabEnabled(i, active);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
-        _stage_tabWidget->setTabVisible(i, active);
-#endif
-    }
-    // A lowered stage count takes the stage being edited with it.
-    if (_stage_tabWidget->currentIndex() >= enable_stages)
-        _stage_tabWidget->setCurrentIndex(std::max(0, enable_stages - 1));
+    _adv_pages->setDisabled(_simple_radioButton->isChecked());
+    update_stage_tabs();
     update_mode_sections();
     update_bus_editor();
+}
+
+void TriggerDock::update_stage_tabs()
+{
+    // The inactive stages' tabs are taken out rather than hidden: the bar
+    // then hides itself for a single stage, where a lone "1" tab had nothing
+    // to switch to, and takes no room while hidden. Stage i stays tab i.
+    const int stages = std::max(1, std::min(stages_comboBox->currentText().toInt(),
+                                            (int)_stage_groupBox_list.size()));
+    if (_stage_tabWidget->count() == stages) {
+        update_stage_tabs_style();
+        return;
+    }
+    const int current = _stage_tabWidget->currentIndex();
+    {
+        const QSignalBlocker blocker(_stage_tabWidget);
+        while (_stage_tabWidget->count() > stages)
+            _stage_tabWidget->removeTab(_stage_tabWidget->count() - 1);
+        while (_stage_tabWidget->count() < stages) {
+            const int i = _stage_tabWidget->count();
+            // Stages count from 1, as the stage count does.
+            _stage_tabWidget->addTab(_stage_groupBox_list.at(i), QString::number(i + 1));
+        }
+        // A lowered stage count takes the stage being edited with it.
+        _stage_tabWidget->setCurrentIndex(std::max(0, std::min(current, stages - 1)));
+    }
+    update_stage_tabs_style();
+    update_accessible_names();
 }
 
 void TriggerDock::value_changed()
@@ -787,7 +1068,6 @@ void TriggerDock::setup_bus_editor()
         label->setWordWrap(true);
         label->setTextFormat(Qt::PlainText);
     }
-    _bus_status->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     _bus_hint = new QLabel(_widget);
     _bus_hint->setObjectName("parallelBusHint");
     _bus_hint->setWordWrap(true);
@@ -804,7 +1084,8 @@ void TriggerDock::setup_bus_editor()
     layout->addWidget(_bus_value, 2, 0);
     layout->addWidget(_bus_apply, 2, 1);
     layout->addWidget(_bus_clear, 2, 2);
-    layout->addWidget(_bus_status, 3, 0, 1, 3);
+    layout->addWidget(_bus_status, BusStatusRow, 0, 1, 3, Qt::AlignTop);
+    _bus_status->installEventFilter(this);
     layout->setColumnStretch(0, 1);
 
     connect(_bus_combo, SIGNAL(currentIndexChanged(int)), this, SLOT(update_bus_editor()));
@@ -920,7 +1201,10 @@ void TriggerDock::update_bus_editor()
     } else if (stage_active) {
         // The pattern selector beside it names the pattern, and the stage
         // editor below shows its comparison and logic.
-        _bus_target->setText(bus_text("IDS_DLG_BUS_STAGE_TARGET", "Sets the bus channels in stage %1:").arg(stage + 1));
+        // The stage number stays with the word before it when the line wraps.
+        QString target = bus_text("IDS_DLG_BUS_STAGE_TARGET", "Sets the bus channels in stage %1:");
+        target.replace(QStringLiteral(" %1"), QChar(0x00A0) + QStringLiteral("%1"));
+        _bus_target->setText(target.arg(stage + 1));
     } else {
         _bus_target->setText(bus_text("IDS_DLG_BUS_SELECT_STAGE", "Select an active stage trigger."));
     }
@@ -1129,21 +1413,57 @@ QStringList TriggerDock::legend_lines() const
         .split(QLatin1Char('\n'));
 }
 
-QString TriggerDock::legend_text() const
+QWidget *TriggerDock::make_legend(QWidget *parent)
 {
-    // Two columns, levels beside edges (X | R, 0 | F, 1 | C), padded with
-    // spaces: the legend labels use the fixed-width pattern font.
-    const QStringList lines = legend_lines();
-    int width = 0;
-    for (int i = 0; i < 3 && i < lines.size(); i++)
-        width = std::max(width, (int)lines.at(i).size());
-    QStringList rows;
-    for (int row = 0; row < 3; row++) {
-        const QString left = row < lines.size() ? lines.at(row) : QString();
-        const QString right = row + 3 < lines.size() ? lines.at(row + 3) : QString();
-        rows.push_back(left.leftJustified(width + 3) + right);
+    // Levels beside edges (X | R, 0 | F, 1 | C), each code beside its
+    // meaning. The meanings wrap, the long edge ones first, rather than widen
+    // the page past its pattern fields. One font for both, so a code and its
+    // meaning share a baseline (the space-padded columns needed the
+    // fixed-width one).
+    QWidget *legend = new QWidget(parent);
+    // Dark and Frappé paint any QFrame 3px high or wide grey (a separator
+    // rule); a label laid out hidden can match it.
+    legend->setStyleSheet("QLabel { background: transparent; }");
+    QGridLayout *grid = new QGridLayout(legend);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setHorizontalSpacing(6);
+    grid->setVerticalSpacing(0);
+    const int count = legend_lines().size();
+    const int rows = (count + 1) / 2;
+    for (int i = 0; i < count; i++) {
+        QLabel *code = new QLabel(legend);
+        QLabel *meaning = new QLabel(legend);
+        // Both wrap, though a code never needs to, so Qt measures and draws
+        // them alike and a code lines up with its meaning's first line. No
+        // top alignment for the text: Qt pads a top-aligned label's text
+        // from the top (8px at the default size), which spread the rows.
+        for (auto label : {code, meaning}) {
+            label->setTextFormat(Qt::PlainText);
+            label->setWordWrap(true);
+        }
+        const int column = i < rows ? 0 : 2;
+        // The gap between the two columns.
+        if (column > 0)
+            code->setContentsMargins(10, 0, 0, 0);
+        grid->addWidget(code, i % rows, column, Qt::AlignLeft | Qt::AlignTop);
+        grid->addWidget(meaning, i % rows, column + 1, Qt::AlignTop);
+        _legend_entries.push_back({code, meaning, i});
     }
-    return rows.join(QLatin1Char('\n'));
+    // Spare width goes to the edges' meanings, the long ones.
+    grid->setColumnStretch(3, 1);
+    return legend;
+}
+
+void TriggerDock::update_legends()
+{
+    const QStringList lines = legend_lines();
+    for (const auto &entry : _legend_entries) {
+        QString code, meaning;
+        if (entry.line < lines.size())
+            split_legend_line(lines.at(entry.line), code, meaning);
+        entry.code->setText(code);
+        entry.meaning->setText(meaning);
+    }
 }
 
 void TriggerDock::update_summary()
@@ -1157,8 +1477,11 @@ void TriggerDock::update_summary()
 
     // The condition names come from the legend, after its "X: " codes.
     QStringList names;
-    for (const QString &line : legend_lines())
-        names.push_back(line.section(QLatin1Char(':'), 1).trimmed());
+    for (const QString &line : legend_lines()) {
+        QString code, meaning;
+        split_legend_line(line, code, meaning);
+        names.push_back(meaning);
+    }
     auto name_of = [&](int trig) -> QString {
         const int line = trig == view::LogicSignal::POSTRIG ? 3 :
                          trig == view::LogicSignal::HIGTRIG ? 2 :
@@ -1332,10 +1655,10 @@ void TriggerDock::setup_adv_tab()
     const QScopedValueRollback<bool> rebuilding(_applying_bus, true);
     int row;
 
-    for (int i = _adv_tabWidget->count(); i > 0; i--)
-    {
-        _adv_tabWidget->widget(i-1)->deleteLater();
-        _adv_tabWidget->removeTab(i-1);
+    while (_adv_pages->count() > 0) {
+        QWidget *page = _adv_pages->widget(_adv_pages->count() - 1);
+        _adv_pages->removeWidget(page);
+        page->deleteLater();
     }
 
     _logic_comboBox_list.clear();
@@ -1346,7 +1669,7 @@ void TriggerDock::setup_adv_tab()
     _inv1_comboBox_list.clear();
     _contiguous_checkbox_list.clear();
     _count_exp_label_list.clear();
-    _stage_note_label_list.clear();
+    _legend_entries.clear();
     _stage_groupBox_list.clear();
     _pattern0_label_list.clear();
     _pattern1_label_list.clear();
@@ -1358,11 +1681,12 @@ void TriggerDock::setup_adv_tab()
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     font.setPointSizeF(AppConfig::Instance().appOptions.fontSize);
 
-    _stage_tabWidget = new QTabWidget(_widget);
-    // On top, showing only the active stages (widget_enable): a tab bar down
-    // the right side was clipped by the dock and widened it.
+    _stage_tabWidget = new StageTabs(_widget);
+    // On top, showing only the active stages (update_stage_tabs()): a tab bar
+    // down the right side was clipped by the dock and widened it.
     _stage_tabWidget->setTabPosition(QTabWidget::North);
     _stage_tabWidget->setUsesScrollButtons(true);
+    _stage_tabWidget->setTabBarAutoHide(true);
     connect(_stage_tabWidget, SIGNAL(currentChanged(int)), this, SLOT(update_bus_editor()));
 
     const QString mask = "N N N N N N N N N N N N N N N N";
@@ -1435,12 +1759,10 @@ void TriggerDock::setup_adv_tab()
         QGridLayout *stage_glayout = new QGridLayout();
         stage_glayout->setVerticalSpacing(5);
 
-        QFont pattern_font;
-        pattern_font.setBold(true);
+        // Regular weight, like the serial page's flag names: the space above
+        // each pattern sets it apart.
         auto pattern0_label = new QLabel(bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"), _stage_tabWidget);
         auto pattern1_label = new QLabel(bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1"), _stage_tabWidget);
-        pattern0_label->setFont(pattern_font);
-        pattern1_label->setFont(pattern_font);
         _pattern0_label_list.push_back(pattern0_label);
         _pattern1_label_list.push_back(pattern1_label);
 
@@ -1448,6 +1770,8 @@ void TriggerDock::setup_adv_tab()
         // so the page is as wide as a pattern field and no wider.
         auto add_ops = [&](DsComboBox *inv, DsComboBox *logic) {
             auto ops = new QHBoxLayout();
+            // The themes' layout spacing left the two boxes touching.
+            ops->setSpacing(5);
             ops->addWidget(inv);
             if (logic)
                 ops->addWidget(logic);
@@ -1523,22 +1847,16 @@ void TriggerDock::setup_adv_tab()
         contiguous_row->addWidget(_contiguous_checkbox);
         contiguous_row->addStretch(1);
         stage_glayout->addLayout(contiguous_row, row++, 0);
+        // Label first, as on every other row.
         auto count_row = new QHBoxLayout();
-        count_row->addWidget(_count_spinBox);
         count_row->addWidget(count_exp_label);
+        count_row->addWidget(_count_spinBox);
         count_row->addStretch(1);
+        count_exp_label->setBuddy(_count_spinBox);
         stage_glayout->addLayout(count_row, row++, 0);
 
         // The legend first, where the codes are typed.
-        QLabel *stage_note_label = new QLabel(_stage_tabWidget);
-        stage_note_label->setFont(font);
-        _fixed_font_widgets.push_back(stage_note_label);
-        stage_note_label->setTextFormat(Qt::PlainText);
-        // Dark and Frappé paint any QFrame 3px high or wide grey (a separator
-        // rule); a label laid out hidden can match it.
-        stage_note_label->setStyleSheet("QLabel { background: transparent; }");
-        _stage_note_label_list.push_back(stage_note_label);
-        stage_layout->addWidget(stage_note_label);
+        stage_layout->addWidget(make_legend(_stage_tabWidget));
         stage_layout->addSpacing(10);
         stage_layout->addLayout(stage_glayout);
         stage_layout->addStretch(1);
@@ -1556,7 +1874,10 @@ void TriggerDock::setup_adv_tab()
 
     _serial_groupBox = new QGroupBox(_widget);
     _serial_groupBox->setContentsMargins(5, 15, 5, 5);
-    _serial_groupBox->setFlat(true);
+    // Not flat: the stylesheet themes draw a group box's border either way,
+    // and the System theme needs it for a frame (the stage editor has its
+    // tab pane's).
+    _serial_groupBox->setFlat(false);
     _serial_groupBox->setStyleSheet("QGroupBox { margin-top: 0px; }");
 
     _serial_start_label = new QLabel(_serial_groupBox);
@@ -1717,13 +2038,7 @@ void TriggerDock::setup_adv_tab()
     serial_glayout->addWidget(hex_wid, row++, 1);
     serial_glayout->setColumnStretch(1, 1);
 
-    _serial_note_label = new QLabel(_serial_groupBox);
-    _serial_note_label->setFont(font);
-    _fixed_font_widgets.push_back(_serial_note_label);
-    _serial_note_label->setTextFormat(Qt::PlainText);
-    _serial_note_label->setStyleSheet("QLabel { background: transparent; }");
-
-    serial_layout->addWidget(_serial_note_label);
+    serial_layout->addWidget(make_legend(_serial_groupBox));
     serial_layout->addSpacing(10);
     serial_layout->addLayout(serial_glayout);
     serial_layout->addStretch(1);
@@ -1756,10 +2071,39 @@ void TriggerDock::setup_adv_tab()
     connect(_serial_hex_lineEdit, SIGNAL(editingFinished()), 
                 this, SLOT(on_serial_hex_changed()));
 
-    _adv_tabWidget->addTab((QWidget *)_stage_tabWidget, L_S(STR_PAGE_DLG, S_ID(IDS_DLG_STAGE_TRIGGER), "Stage Trigger"));
-    _adv_tabWidget->addTab((QWidget *)_serial_groupBox, L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_TRIGGER), "Serial Trigger"));
+    // In AdvPage order. A rebuild (another channel count) keeps the page and
+    // the stage tabs the trigger type and stage count call for.
+    _adv_pages->addWidget(_stage_tabWidget);
+    _adv_pages->addWidget(_serial_groupBox);
+    _adv_pages->setCurrentIndex(_serial_radioButton->isChecked() ? SerialPage : StagePage);
+    update_stage_tabs();
+    update_tab_order();
 
     UpdateFont();
+}
+
+void TriggerDock::update_tab_order()
+{
+    // Tab goes down the page as it reads. The widgets were created in
+    // another order: the stage editor before the bus editor above it, and in
+    // each stage the logic and the counter before the patterns. (The serial
+    // page sets its own order.)
+    QList<QWidget *> order;
+    order << stages_comboBox;
+    if (_bus_group)
+        order << _bus_combo << _bus_pattern_combo << _bus_value << _bus_apply << _bus_clear;
+    order << _stage_tabWidget;
+    for (int i = 0; i < _value0_lineEdit_list.size(); i++) {
+        if (auto high = ext32_field(_value0_ext32_lineEdit_list, i))
+            order << high;
+        order << _value0_lineEdit_list.at(i) << _inv0_comboBox_list.at(i) << _logic_comboBox_list.at(i);
+        if (auto high = ext32_field(_value1_ext32_lineEdit_list, i))
+            order << high;
+        order << _value1_lineEdit_list.at(i) << _inv1_comboBox_list.at(i)
+              << _contiguous_checkbox_list.at(i) << _count_spinBox_list.at(i);
+    }
+    for (int i = 1; i < order.size(); i++)
+        QWidget::setTabOrder(order.at(i - 1), order.at(i));
 }
 
 void TriggerDock::lineEdit_highlight(PopupLineEdit *dst) {
@@ -2011,7 +2355,7 @@ void TriggerDock::set_control_mode(int mode)
         else {
             const bool serial = mode == SERIAL_TRIGGER;
             (serial ? _serial_radioButton : _adv_radioButton)->setChecked(true);
-            _adv_tabWidget->setCurrentIndex(serial ? SerialPage : StagePage);
+            _adv_pages->setCurrentIndex(serial ? SerialPage : StagePage);
             widget_enable(0);
             update_trigger_mode();
         }
@@ -2070,13 +2414,12 @@ void TriggerDock::UpdateFont()
     font.setPointSizeF(font.pointSizeF() + 1);
     this->parentWidget()->setFont(font);
     
-    _adv_tabWidget->setFont(font);
-    _adv_tabWidget->widget(0)->setFont(font);
-    _adv_tabWidget->widget(1)->setFont(font);
-    _adv_tabWidget->tabBar()->setFont(font);
+    _adv_pages->setFont(font);
+    _adv_pages->widget(0)->setFont(font);
+    _adv_pages->widget(1)->setFont(font);
 
-    // The patterns, their bit rulers and the legend share one fixed-width
-    // font, so the rulers' numbers stand over their bits. The family is set
+    // The patterns and their bit rulers share one fixed-width font, so the
+    // rulers' numbers stand over their bits. The family is set
     // outright: a copy of the system font claims none of its attributes, and
     // the pages' font set just above would replace it.
     QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);

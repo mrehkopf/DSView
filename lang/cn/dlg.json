@@ -564,6 +564,10 @@
         "text": "计数"
     },
     {
+        "id": "IDS_DLG_COUNTER_LABEL",
+        "text": "计数： "
+    },
+    {
         "id": "IDS_DLG_CONTIGUOUS",
         "text": "连续"
     },
