@@ -248,7 +248,7 @@ void TriggerDock::retranslateUi()
         for (auto field : {_serial_start_ext32_lineEdit, _serial_stop_ext32_lineEdit, _serial_edge_ext32_lineEdit})
             field->setToolTip(legend);
     }
-    _data_bits_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_BITS), "Data Bits"));
+    _data_bits_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_BITS), "Data Bits: "));
 
     const QString match_help = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_MATCH_HELP),
         "==: the pattern matches when the channels show it. !=: when they don't.");
@@ -878,7 +878,7 @@ QString TriggerDock::bus_partial_warning(const trigger::BusMapping &mapping,
     if (!skipped)
         return {};
     return bus_text("IDS_DLG_BUS_PARTIAL",
-        "Only the master analyzer can trigger, so the trigger ignores %1 and fires whatever the levels there. "
+        "Only the master analyzer can trigger, so the trigger ignores %1 and fires regardless of their levels. "
         "The hex value shows 0 for ignored bits.").arg(trigger::bus_bit_names(skipped));
 }
 
@@ -917,11 +917,10 @@ void TriggerDock::update_bus_editor()
     _bus_value->setEnabled(enabled && !_buses.isEmpty());
     if (simple) {
         _bus_target->setText(bus_text("IDS_DLG_BUS_SIMPLE", "Sets the simple trigger of the bus channels:"));
-    } else if (stage_active && stage < _inv0_comboBox_list.size()) {
-        const bool second = _bus_pattern_combo->currentIndex() == 1;
-        const auto inv = (second ? _inv1_comboBox_list : _inv0_comboBox_list).at(stage);
-        _bus_target->setText(bus_text("IDS_DLG_BUS_STAGE", "Stage %1 · %2 · %3").arg(stage + 1)
-            .arg(inv->currentText()).arg(_logic_comboBox_list.at(stage)->currentText()));
+    } else if (stage_active) {
+        // The pattern selector beside it names the pattern, and the stage
+        // editor below shows its comparison and logic.
+        _bus_target->setText(bus_text("IDS_DLG_BUS_STAGE_TARGET", "Sets the bus channels in stage %1:").arg(stage + 1));
     } else {
         _bus_target->setText(bus_text("IDS_DLG_BUS_SELECT_STAGE", "Select an active stage trigger."));
     }
@@ -1002,9 +1001,12 @@ void TriggerDock::update_bus_status()
         if (QStringLiteral("RFC").contains(current.value(it.key())))
             ++replaced_edges;
     }
-    set_bus_status(replaced_edges ?
-        bus_text("IDS_DLG_BUS_EDGES", "Replaces %1 data-channel edge condition(s) with levels.").arg(replaced_edges) : QString(),
-        warning);
+    QString edges;
+    if (replaced_edges == 1)
+        edges = bus_text("IDS_DLG_BUS_EDGES_ONE", "Replaces 1 edge condition on a data channel with a level.");
+    else if (replaced_edges > 1)
+        edges = bus_text("IDS_DLG_BUS_EDGES", "Replaces %1 edge conditions on data channels with levels.").arg(replaced_edges);
+    set_bus_status(edges, warning);
     // Only when the value would change the trigger: after Apply, or when the
     // value read back is the one entered, there is nothing to apply.
     bool changes = false;

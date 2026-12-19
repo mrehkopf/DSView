@@ -553,7 +553,7 @@
     },  
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "数据位"
+        "text": "数据位： "
     },
     {
         "id": "IDS_DLG_INV",
@@ -1016,8 +1016,8 @@
         "text": "简单触发 · 十六进制"
     },
     {
-        "id": "IDS_DLG_BUS_STAGE",
-        "text": "阶段 %1 · %2 · %3"
+        "id": "IDS_DLG_BUS_STAGE_TARGET",
+        "text": "设置阶段 %1 中的总线通道："
     },
     {
         "id": "IDS_DLG_BUS_SELECT_STAGE",
@@ -1046,6 +1046,10 @@
     {
         "id": "IDS_DLG_BUS_EDGES",
         "text": "将 %1 个数据通道的边沿条件替换为电平。"
+    },
+    {
+        "id": "IDS_DLG_BUS_EDGES_ONE",
+        "text": "将 1 个数据通道的边沿条件替换为电平。"
     },
     {
         "id": "IDS_DLG_BUS_CHANGED",
