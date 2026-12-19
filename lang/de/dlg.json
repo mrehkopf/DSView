@@ -1798,5 +1798,33 @@
     {
         "id": "IDS_DLG_TRIG_SUMMARY",
         "text": "Trigger auf %1."
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE",
+        "text": "Stufe %1: %2"
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE_TAB",
+        "text": "Stufe %1"
+    },
+    {
+        "id": "IDS_DLG_ACC_CHANNELS",
+        "text": "%1, Kanäle %2 bis %3"
+    },
+    {
+        "id": "IDS_DLG_ACC_MATCH",
+        "text": "%1, Vergleich"
+    },
+    {
+        "id": "IDS_DLG_ACC_LOGIC",
+        "text": "Verknüpfung der Muster"
+    },
+    {
+        "id": "IDS_DLG_ACC_SERIAL_HEX",
+        "text": "Datenwert als Hexwert"
+    },
+    {
+        "id": "IDS_DLG_ACC_BUS_PATTERN",
+        "text": "Muster, das der Buswert setzt"
     }
 ]

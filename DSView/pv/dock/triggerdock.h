@@ -190,6 +190,9 @@ private:
     // Spacing that depends on the font: the bus group's title room and its
     // reserved status lines.
     void update_bus_metrics();
+    // What screen readers announce for fields whose visible label doesn't
+    // say it all: stage, pattern and channel range.
+    void update_accessible_names();
 
     SigSession *_session;
 
@@ -260,14 +263,13 @@ private:
     DsComboBox *_serial_bits_comboBox;
     QLabel *_serial_hex_label;
     PopupLineEdit *_serial_hex_lineEdit;
-    QLabel *_serial_hex_ck_label;
+    QCheckBox *_serial_hex_checkbox;
 
     QLabel *_serial_note_label;
     QLabel *_data_bits_label;
     bool    _is_serial_val_setting;
 
     QVector <QLabel *>  _count_exp_label_list;
-    QVector <QLabel *>  _contiguous_label_list;
     QVector <QLabel *>  _stage_note_label_list;
     // Pattern fields, bit rulers and legends: all in the fixed-width font.
     QVector <QWidget *> _fixed_font_widgets;

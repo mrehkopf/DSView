@@ -1798,5 +1798,33 @@
     {
         "id": "IDS_DLG_TRIG_SUMMARY",
         "text": "Triggers on %1."
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE",
+        "text": "Stage %1: %2"
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE_TAB",
+        "text": "Stage %1"
+    },
+    {
+        "id": "IDS_DLG_ACC_CHANNELS",
+        "text": "%1, channels %2 to %3"
+    },
+    {
+        "id": "IDS_DLG_ACC_MATCH",
+        "text": "%1, comparison"
+    },
+    {
+        "id": "IDS_DLG_ACC_LOGIC",
+        "text": "How the patterns combine"
+    },
+    {
+        "id": "IDS_DLG_ACC_SERIAL_HEX",
+        "text": "Data value in hex"
+    },
+    {
+        "id": "IDS_DLG_ACC_BUS_PATTERN",
+        "text": "Pattern the bus value sets"
     }
 ]
