@@ -99,7 +99,7 @@ MainFrame::MainFrame()
   
    bool isWin32 = false;
    bool systemWindow = false;
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_DARWIN)
    systemWindow = AppConfig::Instance().IsSystemStyle();
 #endif
    setAttribute(Qt::WA_StyledBackground);
