@@ -609,7 +609,7 @@
     },
     {
         "id": "IDS_DLG_TRIG_DURATION_HELP",
-        "text": "Wie lange die Treffer in Folge bei der Abtastrate der nächsten Erfassung dauern (mit externem Takt bei der in den Optionen eingestellten Rate). Eine Zeit wie 2,5 µs stellt den Zähler ein; sie wird auf ganze Samples aufgerundet, und eine Zahl ohne Einheit behält die angezeigte Einheit. Eine andere Abtastrate behält den Zähler bei, die Dauer ändert sich also mit."
+        "text": "Wie lange die Treffer in Folge bei der Abtastrate der nächsten Erfassung dauern (mit externem Takt bei der in den Optionen eingestellten Rate). Eine Zeit wie 2,5 µs oder 2,5u stellt den Zähler ein; sie wird auf ganze Samples aufgerundet, und eine Zahl ohne Einheit behält die angezeigte Einheit. Eine andere Abtastrate behält den Zähler bei, die Dauer ändert sich also mit."
     },
     {
         "id": "IDS_DLG_TRIG_STAGE",

@@ -974,7 +974,7 @@ void TriggerDock::retranslateUi()
         label->setText(bus_text("IDS_DLG_TRIG_DURATION_LABEL", "Duration:"));
     const QString duration_help = bus_text("IDS_DLG_TRIG_DURATION_HELP",
         "How long the matches in a row last at the sample rate of the next capture "
-        "(with an external clock, the rate set in Options). Type a time such as 2.5 \u00B5s "
+        "(with an external clock, the rate set in Options). Type a time such as 2.5 \u00B5s or 2.5u "
         "to set the counter; it rounds up to whole samples, and a number without a unit keeps the unit shown. "
         "Another sample rate keeps the counter, so the duration changes with it.");
     for (auto field : _duration_lineEdit_list)
@@ -2572,6 +2572,11 @@ void TriggerDock::commit_duration(int stage)
     QString text = field->text().trimmed();
     text.replace(QChar(0x03BC), QLatin1Char('u')).replace(QChar(0x00B5), QLatin1Char('u'))
         .replace(QLatin1Char(','), QLatin1Char('.'));
+    // The s may be left out after a prefix: 10n, 3u, 2m. (Not after M,
+    // which would read as mega.)
+    static const QRegularExpression prefix_only(QStringLiteral("[0-9.]\\s*[pnumPNU]$"));
+    if (prefix_only.match(text).hasMatch())
+        text.append(QLatin1Char('s'));
     search::TimeValue time;
     search::ErrorCode error = search::parse_time(text, time);
     if (error == search::ErrorCode::MissingUnit) {
