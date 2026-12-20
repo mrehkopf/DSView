@@ -309,7 +309,6 @@ private:
     static constexpr int ScrollAnchorMs = 300;
     // The highest trigger position the buffer allows, when below the usual.
     int _position_cap = 0;
-    QSet<QWidget *> _wheel_guarded;
     // What Clear all removed, for its Undo, by channel.
     QMap<int, int> _cleared_triggers;
     bool _clearing_all = false;

@@ -644,6 +644,9 @@ namespace {
     // Field Error red, as in the search dialog.
     const char *const ErrorFieldStyle = "QLineEdit { color: #e04848; }";
     const char *const ErrorLabelStyle = "QLabel { color: #e04848; }";
+    // Marks the fields, boxes and sliders whose wheel scrolls the dock until
+    // they have the focus (guard_wheel()).
+    const char *const WheelGuardProperty = "dsvWheelGuard";
 }
 
 namespace {
@@ -868,6 +871,11 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
 TriggerDock::~TriggerDock()
 {
     REMOVE_UI(this);
+    // Qt deletes the children after this destructor, when the members are
+    // gone, and some signal on the way (destroyed, a stack losing its page):
+    // none of that may reach the dock's slots and lambdas.
+    for (QObject *child : findChildren<QObject *>())
+        disconnect(child, nullptr, this, nullptr);
 }
 
 void TriggerDock::retranslateUi()
@@ -1259,7 +1267,7 @@ bool TriggerDock::eventFilter(QObject *watched, QEvent *event)
     // Scrolling the dock over a field, box or slider scrolls the dock; the
     // wheel changes the value only once it has the focus.
     if (event->type() == QEvent::Wheel && watched->isWidgetType() &&
-        _wheel_guarded.contains(static_cast<QWidget *>(watched)) &&
+        watched->property(WheelGuardProperty).toBool() &&
         !static_cast<QWidget *>(watched)->hasFocus()) {
         QCoreApplication::sendEvent(viewport(), event);
         return true;
@@ -3153,15 +3161,17 @@ void TriggerDock::setup_adv_tab()
 
 void TriggerDock::guard_wheel()
 {
+    // A property marks them rather than a set of pointers here, which had
+    // to drop a widget when it was destroyed: at exit that ran while Qt
+    // deleted the children after the dock's own members were gone.
     for (QWidget *w : _widget->findChildren<QWidget *>()) {
         if ((qobject_cast<QComboBox *>(w) || qobject_cast<KeyLineEdit *>(w) || qobject_cast<QSlider *>(w)) &&
-            !_wheel_guarded.contains(w)) {
+            !w->property(WheelGuardProperty).toBool()) {
             w->installEventFilter(this);
             // Clicked or tabbed to, not focused by the wheel.
             if (w->focusPolicy() == Qt::WheelFocus)
                 w->setFocusPolicy(Qt::StrongFocus);
-            _wheel_guarded.insert(w);
-            connect(w, &QObject::destroyed, this, [this, w] { _wheel_guarded.remove(w); });
+            w->setProperty(WheelGuardProperty, true);
         }
     }
 }
