@@ -632,16 +632,24 @@
         "text": "数据值全部为无关，因此读到任何值都会触发。"
     },
     {
-        "id": "IDS_DLG_TRIG_HEADER_UNUSED",
-        "text": "通道名称旁设置的条件只适用于简单触发。"
-    },
-    {
         "id": "IDS_DLG_TRIG_COPY_SIMPLE",
-        "text": "复制到阶段 1"
+        "text": "将简单触发复制到阶段 1"
     },
     {
         "id": "IDS_DLG_TRIG_COPY_SIMPLE_HELP",
-        "text": "用这些条件替换阶段 1 的模式 1。"
+        "text": "用通道名称旁设置的简单触发条件替换阶段 1 的模式 1。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER",
+        "text": "没有采样点：模式 %1 设为“%2”，但没有条件"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_BOTH",
+        "text": "没有采样点：两个模式都设为“%1”，但都没有条件"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_FIRES",
+        "text": "触发永远不会发生：阶段 %1 无法匹配任何采样点。"
     },
     {
         "id": "IDS_DLG_BUS_ADD_DECODER",

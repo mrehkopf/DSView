@@ -39,6 +39,8 @@
 #include <QScrollArea>
 #include <QListWidget>
 #include <QTabBar>
+#include <QPointer>
+#include <QElapsedTimer>
 #include <vector>
 #include "../ui/dscombobox.h"
 #include "../interface/icallbacks.h"
@@ -263,8 +265,13 @@ private:
     void refresh_grids();
     // As tall as its rows, so it never scrolls.
     void fit_stage_list();
+    // Keep the focused control in place on screen while readbacks above it
+    // change height (update_summary()).
+    void hold_scroll_anchor();
+    void restore_scroll_anchor();
     // A stage in words, without the stage number.
-    QString stage_phrase(int stage, bool all) const;
+    // never: set when the stage can't match any sample.
+    QString stage_phrase(int stage, bool all, bool *never = nullptr) const;
     // The data value's positions past Data bits are ignored, so show them as X.
     void normalize_serial_value();
     // The hex field into the data value: while typing, or done (then the
@@ -288,8 +295,11 @@ private:
     // Why the advanced and serial triggers can't be chosen, when they can't.
     QLabel *_mode_note;
     QLabel *_lock_note;
-    QLabel *_header_note;
     QPushButton *_copy_simple;
+    QPointer<QWidget> _scroll_anchor;
+    int _scroll_anchor_y = 0;
+    QElapsedTimer _scroll_anchor_time;
+    static constexpr int ScrollAnchorMs = 300;
     // The highest trigger position the buffer allows, when below the usual.
     int _position_cap = 0;
     QSet<QWidget *> _wheel_guarded;

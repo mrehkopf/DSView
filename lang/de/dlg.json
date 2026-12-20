@@ -612,16 +612,24 @@
         "text": "Er löst bei jedem eingelesenen Wert aus, da der Datenwert ganz beliebig ist."
     },
     {
-        "id": "IDS_DLG_TRIG_HEADER_UNUSED",
-        "text": "Die Bedingungen neben den Kanalnamen gelten nur für den einfachen Trigger."
-    },
-    {
         "id": "IDS_DLG_TRIG_COPY_SIMPLE",
-        "text": "In Stufe 1 übernehmen"
+        "text": "Einfachen Trigger in Stufe 1 übernehmen"
     },
     {
         "id": "IDS_DLG_TRIG_COPY_SIMPLE_HELP",
-        "text": "Ersetzt Muster 1 von Stufe 1 durch diese Bedingungen."
+        "text": "Ersetzt Muster 1 von Stufe 1 durch die Bedingungen des einfachen Triggers neben den Kanalnamen."
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER",
+        "text": "kein Sample: Muster %1 steht auf „%2“, hat aber keine Bedingungen"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_BOTH",
+        "text": "kein Sample: Beide Muster stehen auf „%1“, haben aber keine Bedingungen"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_FIRES",
+        "text": "Der Trigger löst nie aus: Stufe %1 kann auf kein Sample zutreffen."
     },
     {
         "id": "IDS_DLG_BUS_ADD_DECODER",

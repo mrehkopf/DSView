@@ -44,6 +44,8 @@
 #include <QMouseEvent>
 #include <QToolTip>
 #include <QListWidget>
+#include <QStyledItemDelegate>
+#include <QTimer>
 #include <math.h>
 #include <algorithm>
 #include <libsigrok.h>
@@ -345,6 +347,22 @@ private:
 
 // A channel's name that gives way to the conditions beside it, shortened
 // with an ellipsis and complete in its tooltip.
+// Rows painted without the hover state. The themes' hover border took 2px
+// from a row's text, which rewrapped lines near the edge under the pointer,
+// and in Light and Frappe a hovered selected row lost its selection colours
+// and with them its text. The selection marks the stage being edited.
+class NoHoverDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem plain(option);
+        plain.state &= ~QStyle::State_MouseOver;
+        QStyledItemDelegate::paint(painter, plain, index);
+    }
+};
+
 class ElidedLabel : public QLabel
 {
 public:
@@ -583,6 +601,11 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     QScrollArea(parent),
     _session(session)
 {
+    // The scroll range changes once the layouts have settled after a
+    // readback changed height; that is when the anchor can be put back.
+    connect(verticalScrollBar(), &QScrollBar::rangeChanged, this, [this] {
+        QTimer::singleShot(0, this, &TriggerDock::restore_scroll_anchor);
+    });
     _bus_group = nullptr;
     _bus_hint = nullptr;
     _bus_add = nullptr;
@@ -623,11 +646,8 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _lock_note = new QLabel(_widget);
     _lock_note->setWordWrap(true);
     _lock_note->hide();
-    // The channel headers' conditions are the simple trigger's: switching
-    // type leaves them unused, which the advanced and serial pages say.
-    _header_note = new QLabel(_widget);
-    _header_note->setWordWrap(true);
-    _header_note->hide();
+    // The channel headers' conditions are the simple trigger's (the headers
+    // grey them out for the other types); Advanced offers to take them over.
     _copy_simple = new QPushButton(_widget);
     _copy_simple->hide();
     connect(_copy_simple, &QPushButton::clicked, this, [this] {
@@ -647,6 +667,7 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _stage_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     _stage_list->setSelectionMode(QAbstractItemView::SingleSelection);
     _stage_list->installEventFilter(this);
+    _stage_list->setItemDelegate(new NoHoverDelegate(_stage_list));
     _stage_then = new QLabel(_widget);
     _stage_then->setWordWrap(true);
     connect(_stage_list, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -724,7 +745,6 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     modes_layout->addWidget(_serial_radioButton);
     modes_layout->addWidget(_mode_note);
     modes_layout->addWidget(_lock_note);
-    modes_layout->addWidget(_header_note);
     modes_layout->addWidget(_copy_simple, 0, Qt::AlignLeft);
     QGridLayout *gLayout = new QGridLayout();
     gLayout->setVerticalSpacing(5);
@@ -807,10 +827,9 @@ void TriggerDock::retranslateUi()
         }
     }
     _stage_then->setText(bus_text("IDS_DLG_TRIG_THEN", "Then the trigger fires."));
-    _header_note->setText(bus_text("IDS_DLG_TRIG_HEADER_UNUSED",
-        "The conditions set beside the channel names apply to the simple trigger only."));
-    _copy_simple->setText(bus_text("IDS_DLG_TRIG_COPY_SIMPLE", "Copy to stage 1"));
-    _copy_simple->setToolTip(bus_text("IDS_DLG_TRIG_COPY_SIMPLE_HELP", "Replaces stage 1's pattern 1 with these conditions."));
+    _copy_simple->setText(bus_text("IDS_DLG_TRIG_COPY_SIMPLE", "Copy simple trigger to stage 1"));
+    _copy_simple->setToolTip(bus_text("IDS_DLG_TRIG_COPY_SIMPLE_HELP",
+        "Replaces stage 1's pattern 1 with the simple trigger's conditions, set beside the channel names."));
     _stage_list->setAccessibleName(spoken(_stages_label->text()));
 
     const QString legend = legend_lines().join(QLatin1Char('\n'));
@@ -2278,24 +2297,44 @@ QString TriggerDock::pattern_phrase(const trigger::ChannelPattern &pattern, bool
     return negated ? bus_text("IDS_DLG_TRIG_NOT", "anything but (%1)").arg(phrase) : phrase;
 }
 
-QString TriggerDock::stage_phrase(int i, bool all) const
+QString TriggerDock::stage_phrase(int i, bool all, bool *never) const
 {
     const auto p0 = read_pattern(_value0_lineEdit_list.at(i), ext32_field(_value0_ext32_lineEdit_list, i));
     const auto p1 = read_pattern(_value1_lineEdit_list.at(i), ext32_field(_value1_ext32_lineEdit_list, i));
     const bool not0 = _inv0_comboBox_list.at(i)->currentIndex() == 1;
     const bool not1 = _inv1_comboBox_list.at(i)->currentIndex() == 1;
     const bool either = _logic_comboBox_list.at(i)->currentIndex() == 0;
-    // A matching pattern without conditions matches every sample, so with
-    // And the stage is the other pattern alone.
+    // A pattern without conditions matches every sample. Set to "doesn't
+    // match" it matches none: the hardware inverts the whole pattern's match
+    // (DSLogic-hdl, trigger.v), not each channel's. Such a pattern adds
+    // nothing to And with "matches", or to Or with "doesn't match"; the
+    // other way round it decides the stage alone.
+    const bool always0 = p0.isEmpty() && !not0, none0 = p0.isEmpty() && not0;
+    const bool always1 = p1.isEmpty() && !not1, none1 = p1.isEmpty() && not1;
+    const QString differs = bus_text("IDS_DLG_TRIG_DIFFERS", "doesn't match");
     QString what;
-    if (!either && p1.isEmpty() && !not1)
+    bool impossible = false;
+    if (either ? none0 && none1 : none0 || none1) {
+        impossible = true;
+        what = none0 && none1 ?
+            bus_text("IDS_DLG_TRIG_NEVER_BOTH", "no sample: both patterns are set to \u201c%1\u201d but have no conditions").arg(differs) :
+            bus_text("IDS_DLG_TRIG_NEVER", "no sample: Pattern %1 is set to \u201c%2\u201d but has no conditions")
+                .arg(none0 ? 1 : 2).arg(differs);
+    } else if (either && (always0 || always1)) {
+        what = bus_text("IDS_DLG_TRIG_ANY", "any sample");
+    } else if (either ? none1 : always1) {
         what = pattern_phrase(p0, not0, all);
-    else if (!either && p0.isEmpty() && !not0)
+    } else if (either ? none0 : always0) {
         what = pattern_phrase(p1, not1, all);
-    else
+    } else {
         what = (either ? bus_text("IDS_DLG_TRIG_EITHER", "(%1) or (%2)")
                        : bus_text("IDS_DLG_TRIG_BOTH", "(%1) and (%2)"))
             .arg(pattern_phrase(p0, not0, all), pattern_phrase(p1, not1, all));
+    }
+    if (never)
+        *never = impossible;
+    if (impossible)
+        return what;
     const int count = std::max(1, _count_spinBox_list.at(i)->value());
     if (count > 1) {
         what = (_contiguous_checkbox_list.at(i)->isChecked() ?
@@ -2369,10 +2408,37 @@ QString TriggerDock::serial_readback(bool all) const
     return lines.join(QLatin1Char('\n'));
 }
 
+void TriggerDock::hold_scroll_anchor()
+{
+    // The readbacks above the controls grow and shrink as conditions change,
+    // which moved a grid cell away from under the pointer. Keep the focused
+    // control where it is on screen: note where it is now, before the
+    // layouts move it, and scroll back by what they moved it.
+    QWidget *focus = QApplication::focusWidget();
+    if (!focus || !_widget->isAncestorOf(focus) || !isVisible())
+        return;
+    if (_scroll_anchor != focus || !_scroll_anchor_time.isValid() || _scroll_anchor_time.elapsed() > ScrollAnchorMs) {
+        _scroll_anchor = focus;
+        _scroll_anchor_y = focus->mapTo(viewport(), QPoint(0, 0)).y();
+    }
+    _scroll_anchor_time.start();
+    QTimer::singleShot(0, this, &TriggerDock::restore_scroll_anchor);
+}
+
+void TriggerDock::restore_scroll_anchor()
+{
+    if (!_scroll_anchor || !_scroll_anchor_time.isValid() || _scroll_anchor_time.elapsed() > ScrollAnchorMs)
+        return;
+    const int moved = _scroll_anchor->mapTo(viewport(), QPoint(0, 0)).y() - _scroll_anchor_y;
+    if (moved != 0)
+        verticalScrollBar()->setValue(verticalScrollBar()->value() + moved);
+}
+
 void TriggerDock::update_summary()
 {
     if (!_summary_row)
         return;
+    hold_scroll_anchor();
     const bool simple = _simple_radioButton->isChecked();
     QString text;
     QString full;
@@ -2405,24 +2471,37 @@ void TriggerDock::update_summary()
             delete _stage_list->takeItem(_stage_list->count() - 1);
         while (_stage_list->count() < stages)
             _stage_list->addItem(QString());
+        int never_stage = -1;
         for (int i = 0; i < stages; i++) {
             QListWidgetItem *item = _stage_list->item(i);
-            const QString shown = QStringLiteral("%1\u2003%2").arg(i + 1).arg(stage_phrase(i, false));
+            bool never = false;
+            const QString shown = QStringLiteral("%1\u2003%2").arg(i + 1).arg(stage_phrase(i, false, &never));
             const QString complete = stage_phrase(i, true);
             item->setText(shown);
+            if (never && never_stage < 0)
+                never_stage = i;
             item->setToolTip(complete);
             item->setData(Qt::AccessibleTextRole, bus_text("IDS_DLG_TRIG_STAGE", "Stage %1 waits for %2.").arg(i + 1).arg(complete));
         }
         _stage_list->setCurrentRow(std::max(0, _stage_pages->currentIndex()));
         fit_stage_list();
+        // The line below says it in the error colour. (Not the row itself:
+        // in the stylesheet themes a row with its own text colour loses the
+        // selection colours, and hovered in Frappe its text.)
+        if (never_stage >= 0) {
+            _stage_then->setText(bus_text("IDS_DLG_TRIG_NEVER_FIRES",
+                "The trigger never fires: stage %1 can't match any sample.").arg(never_stage + 1));
+            _stage_then->setStyleSheet(QString::fromLatin1(ErrorLabelStyle));
+        } else {
+            _stage_then->setText(bus_text("IDS_DLG_TRIG_THEN", "Then the trigger fires."));
+            _stage_then->setStyleSheet(QString());
+        }
         text = full = stages_readback(true);
     }
     // Clear all clears the channel headers, which only the simple trigger
     // uses; the stage list carries the advanced readback.
     _clear_all_button->setVisible(simple);
-    const bool header_conditions = !simple && !conditions_only(simple_pattern()).isEmpty();
-    _header_note->setVisible(header_conditions);
-    _copy_simple->setVisible(header_conditions && _adv_radioButton->isChecked());
+    _copy_simple->setVisible(_adv_radioButton->isChecked() && !conditions_only(simple_pattern()).isEmpty());
     _summary_row->setVisible(!_adv_radioButton->isChecked());
     _summary_label->setText(text);
     // The whole list when the label shortens it; screen readers get it either way.

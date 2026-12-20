@@ -612,16 +612,24 @@
         "text": "Triggers on any value read: the data value is all don't care."
     },
     {
-        "id": "IDS_DLG_TRIG_HEADER_UNUSED",
-        "text": "The conditions set beside the channel names apply to the simple trigger only."
-    },
-    {
         "id": "IDS_DLG_TRIG_COPY_SIMPLE",
-        "text": "Copy to stage 1"
+        "text": "Copy simple trigger to stage 1"
     },
     {
         "id": "IDS_DLG_TRIG_COPY_SIMPLE_HELP",
-        "text": "Replaces stage 1's pattern 1 with these conditions."
+        "text": "Replaces stage 1's pattern 1 with the simple trigger's conditions, set beside the channel names."
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER",
+        "text": "no sample: Pattern %1 is set to “%2” but has no conditions"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_BOTH",
+        "text": "no sample: both patterns are set to “%1” but have no conditions"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_FIRES",
+        "text": "The trigger never fires: stage %1 can't match any sample."
     },
     {
         "id": "IDS_DLG_BUS_ADD_DECODER",

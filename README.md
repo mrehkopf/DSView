@@ -25,13 +25,14 @@ includes the Qt 6 port and the UI and driver improvements from
   them. With the channel headers focused (Tab), Up and Down choose a channel,
   and R, 1, F, 0 and C set its trigger: rising edge, high, falling edge, low,
   or rising or falling edge. X clears it. These conditions are the simple
-  trigger's; the advanced and serial pages say so while any are set, and
-  **Copy to stage 1** turns them into the first stage's pattern. The dock
-  says in words what the trigger fires on: for the simple trigger its
-  conditions, edges first and a Parallel decoder bus as its hex value, with
-  **Clear all**; for the advanced trigger each stage, in a list that also
-  picks the stage to edit; for the serial trigger what it reads and the value
-  it waits for. The advanced and serial triggers' conditions can be set per
+  trigger's; in Advanced, **Copy simple trigger to stage 1** turns them into
+  the first stage's pattern. The dock says in words what the trigger fires
+  on: for the simple trigger its conditions, edges first and a Parallel
+  decoder bus as its hex value, with **Clear all**; for the advanced trigger
+  each stage, in a list that also picks the stage to edit, and in red when a
+  stage can never match (a pattern set to "doesn't match" without conditions
+  matches no sample); for the serial trigger what it reads and the value it
+  waits for. The advanced and serial triggers' conditions can be set per
   channel, by name, with the same edge and level buttons as on the channel
   headers, or typed as codes.
 - **Search:** find events and states in the captured data with conditions on
