@@ -512,10 +512,6 @@
         "text": "Erweiterter Trigger"
     },
     {
-        "id": "IDS_DLG_TOTAL_TRIGGER_STAGES",
-        "text": "Anzahl Triggerstufen:"
-    },
-    {
         "id": "IDS_DLG_START_FLAG",
         "text": "Startbedingung:"
     },
@@ -630,6 +626,22 @@
     {
         "id": "IDS_DLG_TRIG_NEVER_FIRES",
         "text": "Der Trigger löst nie aus: Stufe %1 kann auf kein Sample zutreffen."
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGES_LIST",
+        "text": "Triggerstufen:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ADD_STAGE",
+        "text": "Nach Stufe %1 eine Stufe einfügen"
+    },
+    {
+        "id": "IDS_DLG_TRIG_REMOVE_STAGE",
+        "text": "Stufe %1 entfernen"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGE_KEYS",
+        "text": "Einfg fügt nach der gewählten Stufe eine Stufe ein, Entf entfernt sie."
     },
     {
         "id": "IDS_DLG_BUS_ADD_DECODER",

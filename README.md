@@ -29,8 +29,9 @@ includes the Qt 6 port and the UI and driver improvements from
   the first stage's pattern. The dock says in words what the trigger fires
   on: for the simple trigger its conditions, edges first and a Parallel
   decoder bus as its hex value, with **Clear all**; for the advanced trigger
-  each stage, in a list that also picks the stage to edit, and in red when a
-  stage can never match (a pattern set to "doesn't match" without conditions
+  each stage, in a list that also picks the stage to edit, with + and × on
+  each row to insert a stage after it or remove it (Insert and Delete on the
+  selected row), and in red when a stage can never match (a pattern set to "doesn't match" without conditions
   matches no sample); for the serial trigger what it reads and the value it
   waits for. The advanced and serial triggers' conditions can be set per
   channel, by name, with the same edge and level buttons as on the channel

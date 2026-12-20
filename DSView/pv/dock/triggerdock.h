@@ -40,6 +40,7 @@
 #include <QListWidget>
 #include <QTabBar>
 #include <QPointer>
+#include <QStyledItemDelegate>
 #include <QElapsedTimer>
 #include <vector>
 #include "../ui/dscombobox.h"
@@ -259,6 +260,9 @@ private:
     void guard_wheel();
     // Edits the given stage: its settings, the grid, the bus editor's target.
     void select_stage(int stage);
+    // A new stage after this one, or this one removed; later stages move.
+    void insert_stage(int after);
+    void remove_stage(int stage);
     // The grids' rows: the channels that can trigger, by name.
     void update_grid_rows();
     // The grids' buttons from the pattern fields they edit.
@@ -296,6 +300,9 @@ private:
     QLabel *_mode_note;
     QLabel *_lock_note;
     QPushButton *_copy_simple;
+    QStyledItemDelegate *_stage_delegate = nullptr;
+    QVector<QAbstractButton *> _stage_add_buttons;
+    QVector<QAbstractButton *> _stage_remove_buttons;
     QPointer<QWidget> _scroll_anchor;
     int _scroll_anchor_y = 0;
     QElapsedTimer _scroll_anchor_time;

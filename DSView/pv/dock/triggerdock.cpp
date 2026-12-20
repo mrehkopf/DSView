@@ -45,6 +45,7 @@
 #include <QToolTip>
 #include <QListWidget>
 #include <QStyledItemDelegate>
+#include <QAbstractButton>
 #include <QTimer>
 #include <math.h>
 #include <algorithm>
@@ -347,20 +348,86 @@ private:
 
 // A channel's name that gives way to the conditions beside it, shortened
 // with an ellipsis and complete in its tooltip.
-// Rows painted without the hover state. The themes' hover border took 2px
-// from a row's text, which rewrapped lines near the edge under the pointer,
-// and in Light and Frappe a hovered selected row lost its selection colours
-// and with them its text. The selection marks the stage being edited.
-class NoHoverDelegate : public QStyledItemDelegate
+// The stage list's rows. Painted without the hover state: the themes'
+// hover border took 2px from a row's text, which rewrapped lines near the
+// edge under the pointer, and in Light and Frappe a hovered selected row
+// lost its selection colours and with them its text. The selection marks
+// the stage being edited. The text stays clear of a strip at the right,
+// where the row's + and x buttons sit; the row's background runs under it.
+class StageRowDelegate : public QStyledItemDelegate
 {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
+    int reserve = 0;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
         QStyleOptionViewItem plain(option);
         plain.state &= ~QStyle::State_MouseOver;
+        const QWidget *widget = option.widget;
+        QStyle *style = widget ? widget->style() : QApplication::style();
+        style->drawPrimitive(QStyle::PE_PanelItemViewItem, &plain, painter, widget);
+        plain.rect.setRight(plain.rect.right() - reserve);
         QStyledItemDelegate::paint(painter, plain, index);
     }
+};
+
+// A stage row's + (add a stage after it) or x (remove it): a box like the
+// channel grid's buttons, in the dock's colours (colors), filled so it reads
+// on a selected row too.
+class StageButton : public QAbstractButton
+{
+public:
+    StageButton(bool add, QWidget *colors, QWidget *parent) :
+        QAbstractButton(parent), _add(add), _colors(colors)
+    {
+        // The list keeps the focus; its Insert and Delete keys do the same.
+        setFocusPolicy(Qt::NoFocus);
+    }
+    int box() const { return std::max(16, qRound(20.0 * QFontInfo(font()).pointSizeF() / 12.0)); }
+    QSize sizeHint() const override { return QSize(box(), box()); }
+
+protected:
+    void enterEvent(QEnterEvent *event) override
+    {
+        update();
+        QAbstractButton::enterEvent(event);
+    }
+    void leaveEvent(QEvent *event) override
+    {
+        update();
+        QAbstractButton::leaveEvent(event);
+    }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QPalette pal = _colors->palette();
+        const bool enabled = isEnabled();
+        const bool down = enabled && isDown();
+        const QColor text = pal.color(enabled ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
+        const QColor accent = pal.color(QPalette::Active, QPalette::Highlight);
+        QColor edge = text;
+        edge.setAlphaF(0.35);
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        p.setPen(QPen(enabled && (underMouse() || down) ? accent : edge, 1));
+        p.setBrush(down ? accent : pal.color(QPalette::Active, QPalette::Window));
+        p.drawRoundedRect(r, 2, 2);
+        p.setPen(QPen(down ? pal.color(QPalette::Active, QPalette::HighlightedText) : text,
+                      std::max(1.5, 2 * box() / 20.0), Qt::SolidLine, Qt::RoundCap));
+        const QPointF c = r.center();
+        const double a = r.width() * (_add ? 0.26 : 0.19);
+        if (_add) {
+            p.drawLine(c - QPointF(a, 0), c + QPointF(a, 0));
+            p.drawLine(c - QPointF(0, a), c + QPointF(0, a));
+        } else {
+            p.drawLine(c - QPointF(a, a), c + QPointF(a, a));
+            p.drawLine(c + QPointF(-a, a), c + QPointF(a, -a));
+        }
+    }
+
+private:
+    bool _add;
+    QWidget *_colors;
 };
 
 class ElidedLabel : public QLabel
@@ -666,8 +733,23 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _stage_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     _stage_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     _stage_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    // Its keys (Insert, Delete), and its viewport's size: the list's own
+    // Resize comes before it resizes the viewport the rows are measured in.
     _stage_list->installEventFilter(this);
-    _stage_list->setItemDelegate(new NoHoverDelegate(_stage_list));
+    _stage_list->viewport()->installEventFilter(this);
+    _stage_delegate = new StageRowDelegate(_stage_list);
+    _stage_list->setItemDelegate(_stage_delegate);
+    // Each row's + and x, laid over its right end (fit_stage_list()).
+    for (int i = 0; i < TriggerStages; i++) {
+        auto add = new StageButton(true, _widget, _stage_list->viewport());
+        auto remove = new StageButton(false, _widget, _stage_list->viewport());
+        add->hide();
+        remove->hide();
+        connect(add, &QAbstractButton::clicked, this, [this, i] { insert_stage(i); });
+        connect(remove, &QAbstractButton::clicked, this, [this, i] { remove_stage(i); });
+        _stage_add_buttons.push_back(add);
+        _stage_remove_buttons.push_back(remove);
+    }
     _stage_then = new QLabel(_widget);
     _stage_then->setWordWrap(true);
     connect(_stage_list, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -704,6 +786,9 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     connect(_position_slider, &QSlider::valueChanged, this, [this] { update_position_help(); });
     _position_label->setBuddy(_position_spinBox);
 
+    // The stage list's heading. The stage count box is never shown: the
+    // rows' + and x set the count, and the box keeps it, as the session
+    // file and the control interface read it.
     _stages_label = new QLabel(_widget);
     _stages_label->setDisabled(true);
     stages_comboBox = new DsComboBox(_widget);
@@ -713,7 +798,8 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     }
 
     stages_comboBox->setDisabled(true);
-    _stages_label->setBuddy(stages_comboBox);
+    stages_comboBox->hide();
+    _stages_label->setBuddy(_stage_list);
 
     // No tabs: the radio buttons choose the page, and tabs would let viewing
     // a page change the trigger type.
@@ -754,13 +840,12 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     //tr
     gLayout->addWidget(new QLabel("%", _widget), 1, 2);
     gLayout->addWidget(_position_slider, 2, 0, 1, 3);
-    gLayout->addWidget(_stages_label, 3, 0);
-    gLayout->addWidget(stages_comboBox, 3, 1);
     gLayout->setColumnStretch(2, 1);
 
     layout->addLayout(modes_layout);
     layout->addSpacing(8);
     layout->addLayout(gLayout);
+    layout->addWidget(_stages_label);
     layout->addWidget(_stage_list);
     layout->addWidget(_stage_then);
     layout->addWidget(_bus_group);
@@ -806,7 +891,7 @@ void TriggerDock::retranslateUi()
     _serial_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_TRIGGER), "Serial trigger"));
     // Not IDS_DLG_TRIGGER_POSITION: the oscilloscope trigger dock keeps that one.
     _position_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_POSITION_LABEL), "Trigger position:"));
-    _stages_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TOTAL_TRIGGER_STAGES), "Stages:"));
+    _stages_label->setText(bus_text("IDS_DLG_TRIG_STAGES_LIST", "Stages:"));
     _serial_start_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_START_FLAG), "Start condition:"));
     _serial_stop_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_STOP_FLAG), "Stop condition:"));
     _serial_edge_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CLOCK_FLAG), "Clock edge:"));
@@ -831,6 +916,16 @@ void TriggerDock::retranslateUi()
     _copy_simple->setToolTip(bus_text("IDS_DLG_TRIG_COPY_SIMPLE_HELP",
         "Replaces stage 1's pattern 1 with the simple trigger's conditions, set beside the channel names."));
     _stage_list->setAccessibleName(spoken(_stages_label->text()));
+    _stage_list->setAccessibleDescription(bus_text("IDS_DLG_TRIG_STAGE_KEYS",
+        "Insert adds a stage after the selected one, Delete removes it."));
+    for (int i = 0; i < _stage_add_buttons.size(); i++) {
+        const QString add = bus_text("IDS_DLG_TRIG_ADD_STAGE", "Add a stage after stage %1").arg(i + 1);
+        const QString remove = bus_text("IDS_DLG_TRIG_REMOVE_STAGE", "Remove stage %1").arg(i + 1);
+        _stage_add_buttons.at(i)->setToolTip(add);
+        _stage_add_buttons.at(i)->setAccessibleName(add);
+        _stage_remove_buttons.at(i)->setToolTip(remove);
+        _stage_remove_buttons.at(i)->setAccessibleName(remove);
+    }
 
     const QString legend = legend_lines().join(QLatin1Char('\n'));
     update_legends();
@@ -984,7 +1079,6 @@ void TriggerDock::update_mode_sections()
     const bool simple = _simple_radioButton->isChecked();
     const bool stages = _adv_radioButton->isChecked();
     _stages_label->setVisible(stages);
-    stages_comboBox->setVisible(stages);
     _stage_list->setVisible(stages);
     _stage_then->setVisible(stages);
     update_bus_visibility();
@@ -998,14 +1092,6 @@ void TriggerDock::update_min_width()
     // UpdateFont() also runs while the dock is still being built.
     if (!_widget->layout())
         return;
-    // The position field and the stage count share a column: as wide as the
-    // longer label, shown or not, so the field doesn't move sideways when
-    // the trigger type changes ("Anzahl Triggerstufen:" in German).
-    _position_label->setMinimumWidth(0);
-    _stages_label->setMinimumWidth(0);
-    const int labels = std::max(_position_label->sizeHint().width(), _stages_label->sizeHint().width());
-    _position_label->setMinimumWidth(labels);
-    _stages_label->setMinimumWidth(labels);
     _widget->layout()->activate();
     const int scrollbar = verticalScrollBar()->sizeHint().width();
     const int chrome = scrollbar + 2 * frameWidth();
@@ -1183,8 +1269,19 @@ bool TriggerDock::eventFilter(QObject *watched, QEvent *event)
     if ((event->type() == QEvent::Resize || event->type() == QEvent::Show) &&
         (watched == _summary_label || watched == _bus_status))
         update_text_reserves();
-    if (event->type() == QEvent::Resize && watched == _stage_list)
+    if (event->type() == QEvent::Resize && _stage_list && watched == _stage_list->viewport())
         fit_stage_list();
+    if (event->type() == QEvent::KeyPress && watched == _stage_list) {
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        if (key == Qt::Key_Insert || key == Qt::Key_Delete) {
+            const int row = _stage_list->currentRow();
+            if (key == Qt::Key_Insert)
+                insert_stage(row);
+            else
+                remove_stage(row);
+            return true;
+        }
+    }
     return QScrollArea::eventFilter(watched, event);
 }
 
@@ -1286,6 +1383,30 @@ void TriggerDock::update_stage_tabs()
     update_summary();
 }
 
+void TriggerDock::insert_stage(int after)
+{
+    auto stages = control_trigger().stages;
+    if (stages.size() >= TriggerStages || after < 0 || after >= stages.size() || _session->is_working())
+        return;
+    // The list keeps the focus, so it stays put (hold_scroll_anchor()) and
+    // its Insert and Delete keys go on working.
+    _stage_list->setFocus();
+    stages.insert(after + 1, ControlStage());
+    set_control_stages(stages);
+    select_stage(after + 1);
+}
+
+void TriggerDock::remove_stage(int stage)
+{
+    auto stages = control_trigger().stages;
+    if (stages.size() <= 1 || stage < 0 || stage >= stages.size() || _session->is_working())
+        return;
+    _stage_list->setFocus();
+    stages.remove(stage);
+    set_control_stages(stages);
+    select_stage(std::min(stage, (int)stages.size() - 1));
+}
+
 void TriggerDock::select_stage(int stage)
 {
     if (!_stage_pages || stage < 0 || stage >= _stage_page_list.size())
@@ -1362,15 +1483,35 @@ void TriggerDock::fit_stage_list()
     const QFontMetrics fm(_stage_list->font());
     // The themes' item padding and the text's margins.
     const int pad = 6;
-    const int width = std::max(50, _stage_list->viewport()->width() - 2 * pad);
+    // The + and x at the right end, and a gap before them.
+    const int button = _stage_add_buttons.first()->sizeHint().width();
+    const int gap = 4;
+    const int reserve = 2 * button + gap + pad;
+    static_cast<StageRowDelegate *>(_stage_delegate)->reserve = reserve;
+    const int full = _stage_list->viewport()->width();
+    const int width = std::max(50, full - 2 * pad - reserve);
+    const int rows = _stage_list->count();
     int height = 2 * _stage_list->frameWidth();
-    for (int row = 0; row < _stage_list->count(); row++) {
+    int top = 0;
+    for (int row = 0; row < rows; row++) {
         QListWidgetItem *item = _stage_list->item(row);
         const QRect text = fm.boundingRect(QRect(0, 0, width, 100000), Qt::TextWordWrap, item->text());
-        const QSize size(width, text.height() + 2 * pad);
+        const QSize size(full - 2 * pad, std::max(text.height(), button) + 2 * pad);
         if (item->sizeHint() != size)
             item->setSizeHint(size);
+        // Level with the first line.
+        const int y = top + pad + (fm.lineSpacing() - button) / 2;
+        _stage_add_buttons.at(row)->move(full - pad - 2 * button - gap, y);
+        _stage_remove_buttons.at(row)->move(full - pad - button, y);
+        top += size.height();
         height += size.height();
+    }
+    // No + at the limit of 16, no x on the last stage left.
+    for (int row = 0; row < _stage_add_buttons.size(); row++) {
+        _stage_add_buttons.at(row)->resize(button, button);
+        _stage_remove_buttons.at(row)->resize(button, button);
+        _stage_add_buttons.at(row)->setVisible(row < rows && rows < TriggerStages);
+        _stage_remove_buttons.at(row)->setVisible(row < rows && rows > 1);
     }
     if (_stage_list->height() != height)
         _stage_list->setFixedHeight(height);
@@ -3032,7 +3173,7 @@ void TriggerDock::update_tab_order()
     // each stage the logic and the counter before the patterns. (The serial
     // page sets its own order.)
     QList<QWidget *> order;
-    order << stages_comboBox << _stage_list;
+    order << _stage_list;
     if (_bus_group)
         order << _bus_combo << _bus_pattern_combo << _bus_value << _bus_apply << _bus_clear;
     for (int i = 0; i < _value0_lineEdit_list.size(); i++) {

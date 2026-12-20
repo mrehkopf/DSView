@@ -516,10 +516,6 @@
         "text": "触发位置： "
     },
     {
-        "id": "IDS_DLG_TOTAL_TRIGGER_STAGES",
-        "text": "阶段数："
-    },
-    {
         "id": "IDS_DLG_START_FLAG",
         "text": "开始条件："
     },
@@ -650,6 +646,22 @@
     {
         "id": "IDS_DLG_TRIG_NEVER_FIRES",
         "text": "触发永远不会发生：阶段 %1 无法匹配任何采样点。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGES_LIST",
+        "text": "触发阶段："
+    },
+    {
+        "id": "IDS_DLG_TRIG_ADD_STAGE",
+        "text": "在阶段 %1 之后添加阶段"
+    },
+    {
+        "id": "IDS_DLG_TRIG_REMOVE_STAGE",
+        "text": "删除阶段 %1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGE_KEYS",
+        "text": "Insert 键在所选阶段之后添加阶段，Delete 键删除所选阶段。"
     },
     {
         "id": "IDS_DLG_BUS_ADD_DECODER",

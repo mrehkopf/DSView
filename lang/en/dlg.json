@@ -512,10 +512,6 @@
         "text": "Advanced trigger"
     },
     {
-        "id": "IDS_DLG_TOTAL_TRIGGER_STAGES",
-        "text": "Stages:"
-    },
-    {
         "id": "IDS_DLG_START_FLAG",
         "text": "Start condition:"
     },
@@ -630,6 +626,22 @@
     {
         "id": "IDS_DLG_TRIG_NEVER_FIRES",
         "text": "The trigger never fires: stage %1 can't match any sample."
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGES_LIST",
+        "text": "Stages:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ADD_STAGE",
+        "text": "Add a stage after stage %1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_REMOVE_STAGE",
+        "text": "Remove stage %1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGE_KEYS",
+        "text": "Insert adds a stage after the selected one, Delete removes it."
     },
     {
         "id": "IDS_DLG_BUS_ADD_DECODER",
