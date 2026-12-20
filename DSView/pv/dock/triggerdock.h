@@ -43,6 +43,7 @@
 #include <QStyledItemDelegate>
 #include <QElapsedTimer>
 #include <vector>
+#include <functional>
 #include "../ui/dscombobox.h"
 #include "../interface/icallbacks.h"
 #include "../ui/uimanager.h"
@@ -80,6 +81,10 @@ public:
     void set_session(QJsonObject ses);
 
     void device_updated();
+
+    // The sample rate the next capture uses, for the stages' durations:
+    // the toolbar's, or the external clock's from Options. 0 if unknown.
+    void set_sample_rate_source(std::function<uint64_t()> source);
 
     void try_commit_trigger();
 
@@ -221,6 +226,12 @@ private:
     QString conditions_phrase(const ConditionItems &items, bool all) const;
     QString pattern_phrase(const trigger::ChannelPattern &pattern, bool negated, bool all) const;
     QString stages_readback(bool all) const;
+    // A stage's matches in a row as a time, beside its counter: shown at the
+    // next capture's sample rate, and typed in to set the counter.
+    uint64_t next_sample_rate() const;
+    void update_stage_durations();
+    void commit_duration(int stage);
+    void commit_typed_durations();
     QString serial_readback(bool all) const;
     QMap<int, QString> channel_names() const;
     // The X/0/1/R/F/C legend, one line per code, in the UI language.
@@ -369,6 +380,10 @@ private:
     QVector <PopupLineEdit *> _value1_ext32_lineEdit_list;
     QVector <DsComboBox *> _inv1_comboBox_list;
     QVector <QCheckBox *> _contiguous_checkbox_list;
+    QVector <QLabel *> _duration_label_list;
+    QVector <PopupLineEdit *> _duration_lineEdit_list;
+    QVector <QLabel *> _duration_rate_label_list;
+    std::function<uint64_t()> _sample_rate_source;
 
     // The stage editor and the serial editor, as tall as the one shown.
     PageStack *_adv_pages;

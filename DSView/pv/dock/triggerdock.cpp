@@ -69,6 +69,7 @@
 #include "../ui/fn.h"
 #include "../logicstackingconfig.h"
 #include "../view/ruler.h"
+#include "../search/searchquery.h"
 
 namespace pv {
 namespace dock {
@@ -969,6 +970,15 @@ void TriggerDock::retranslateUi()
 
     for (auto label : _count_exp_label_list)
         label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_COUNTER_LABEL), "Counter:"));
+    for (auto label : _duration_label_list)
+        label->setText(bus_text("IDS_DLG_TRIG_DURATION_LABEL", "Duration:"));
+    const QString duration_help = bus_text("IDS_DLG_TRIG_DURATION_HELP",
+        "How long the matches in a row last at the sample rate of the next capture "
+        "(with an external clock, the rate set in Options). Type a time such as 2.5 \u00B5s or 2.5u "
+        "to set the counter; it rounds up to whole samples, and a number without a unit keeps the unit shown. "
+        "Another sample rate keeps the counter, so the duration changes with it.");
+    for (auto field : _duration_lineEdit_list)
+        field->setToolTip(duration_help);
 
     for (auto box : _contiguous_checkbox_list)
         box->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CONTIGUOUS), "in a row"));
@@ -1033,6 +1043,7 @@ void TriggerDock::update_accessible_names()
         name_combo(_inv1_comboBox_list, match.arg(pattern[1]));
         name(_contiguous_checkbox_list, contiguous);
         name(_count_spinBox_list, counter);
+        name(_duration_lineEdit_list, bus_text("IDS_DLG_TRIG_DURATION", "Duration"));
     }
 
     // Serial flags: one label over one or (32 channels) two fields.
@@ -1393,6 +1404,7 @@ void TriggerDock::update_stage_tabs()
 
 void TriggerDock::insert_stage(int after)
 {
+    commit_typed_durations();
     auto stages = control_trigger().stages;
     if (stages.size() >= TriggerStages || after < 0 || after >= stages.size() || _session->is_working())
         return;
@@ -1406,6 +1418,7 @@ void TriggerDock::insert_stage(int after)
 
 void TriggerDock::remove_stage(int stage)
 {
+    commit_typed_durations();
     auto stages = control_trigger().stages;
     if (stages.size() <= 1 || stage < 0 || stage >= stages.size() || _session->is_working())
         return;
@@ -1622,6 +1635,7 @@ void TriggerDock::device_updated()
 
 bool TriggerDock::commit_trigger()
 {
+    commit_typed_durations();
     // trigger position update
     ds_trigger_set_pos(_position_slider->value());
 
@@ -2486,11 +2500,111 @@ QString TriggerDock::stage_phrase(int i, bool all, bool *never) const
         return what;
     const int count = std::max(1, _count_spinBox_list.at(i)->value());
     if (count > 1) {
-        what = (_contiguous_checkbox_list.at(i)->isChecked() ?
-            bus_text("IDS_DLG_TRIG_IN_A_ROW", "%1, for %2 samples in a row") :
-            bus_text("IDS_DLG_TRIG_TIMES", "%1, %2 times")).arg(what).arg(count);
+        const uint64_t rate = next_sample_rate();
+        if (!_contiguous_checkbox_list.at(i)->isChecked())
+            what = bus_text("IDS_DLG_TRIG_TIMES", "%1, %2 times").arg(what).arg(count);
+        else if (rate == 0)
+            what = bus_text("IDS_DLG_TRIG_IN_A_ROW", "%1, for %2 samples in a row").arg(what).arg(count);
+        else
+            what = bus_text("IDS_DLG_TRIG_IN_A_ROW_TIME", "%1, for %2 samples (%3) in a row")
+                .arg(what).arg(count).arg(view::Ruler::format_real_time(count, rate, false));
     }
     return what;
+}
+
+void TriggerDock::set_sample_rate_source(std::function<uint64_t()> source)
+{
+    _sample_rate_source = source;
+    update_summary();
+}
+
+uint64_t TriggerDock::next_sample_rate() const
+{
+    return _sample_rate_source ? _sample_rate_source() : 0;
+}
+
+void TriggerDock::update_stage_durations()
+{
+    // The counter stays what it is when the sample rate changes; the time
+    // follows. Without "in a row" the matches have no duration.
+    const uint64_t rate = next_sample_rate();
+    QString at_rate;
+    if (rate > 0) {
+        char *const s = sr_samplerate_string(rate);
+        at_rate = bus_text("IDS_DLG_TRIG_AT_RATE", "at %1").arg(QString::fromUtf8(s));
+        g_free(s);
+    }
+    for (int i = 0; i < _duration_lineEdit_list.size(); i++) {
+        PopupLineEdit *field = _duration_lineEdit_list.at(i);
+        const bool on = rate > 0 && _contiguous_checkbox_list.at(i)->isChecked();
+        field->setEnabled(on);
+        _duration_label_list.at(i)->setEnabled(on);
+        _duration_rate_label_list.at(i)->setText(at_rate);
+        _duration_rate_label_list.at(i)->setVisible(on);
+        // Not while a time is being typed in. (setText() clears isModified.)
+        if (!(field->hasFocus() && field->isModified()) || !on) {
+            const int count = std::max(1, _count_spinBox_list.at(i)->value());
+            field->setText(on ? view::Ruler::format_real_time(count, rate, false) : QString());
+        }
+    }
+}
+
+void TriggerDock::commit_duration(int stage)
+{
+    PopupLineEdit *field = _duration_lineEdit_list.at(stage);
+    const uint64_t rate = next_sample_rate();
+    PopupLineEdit *counter = _count_spinBox_list.at(stage);
+    const auto shown = [&] {
+        return view::Ruler::format_real_time(std::max(1, counter->value()), rate, false);
+    };
+    // Not isEnabled(): a capture locks the dock, and the focus leaving the
+    // field then must not drop a time typed without Enter.
+    if (rate == 0 || !_contiguous_checkbox_list.at(stage)->isChecked())
+        return;
+    // Left without an edit: what it shows may be from before a change of
+    // sample rate, and the counter stays.
+    if (!field->isModified()) {
+        field->setText(shown());
+        return;
+    }
+    // Both micro signs, and a decimal comma as the ruler writes it in some
+    // languages.
+    QString text = field->text().trimmed();
+    text.replace(QChar(0x03BC), QLatin1Char('u')).replace(QChar(0x00B5), QLatin1Char('u'))
+        .replace(QLatin1Char(','), QLatin1Char('.'));
+    // The s may be left out after a prefix: 10n, 3u, 2m. (Not after M,
+    // which would read as mega.)
+    static const QRegularExpression prefix_only(QStringLiteral("[0-9.]\\s*[pnumPNU]$"));
+    if (prefix_only.match(text).hasMatch())
+        text.append(QLatin1Char('s'));
+    search::TimeValue time;
+    search::ErrorCode error = search::parse_time(text, time);
+    if (error == search::ErrorCode::MissingUnit) {
+        // A bare number is in the unit shown: 5 over "2µs" is 5 µs.
+        static const QRegularExpression unit(QStringLiteral("[a-z]*s$"));
+        QString current = shown();
+        current.replace(QChar(0x03BC), QLatin1Char('u'));
+        error = search::parse_time(text + unit.match(current).captured(0), time);
+    }
+    if (error == search::ErrorCode::None && time.value > 0) {
+        // Whole samples, rounded up: matches that last at least that long.
+        // The slack keeps 2 µs at 100 MHz at 200 samples, not 201.
+        const double samples = time.samples ? time.value : time.value * (double)rate;
+        const double count = std::ceil(samples - 1e-4);
+        counter->setValue((int)std::min<double>(std::max(1.0, count), INT32_MAX));
+    }
+    // What the counter now is: the time rounded, or kept if it wasn't one.
+    field->setText(shown());
+}
+
+void TriggerDock::commit_typed_durations()
+{
+    // Start and the stages' + and x buttons don't take the focus, so a time
+    // typed without Enter would not reach the counter they read.
+    for (int i = 0; i < _duration_lineEdit_list.size(); i++) {
+        if (_duration_lineEdit_list.at(i)->isModified())
+            commit_duration(i);
+    }
 }
 
 QString TriggerDock::stages_readback(bool all) const
@@ -2588,6 +2702,7 @@ void TriggerDock::update_summary()
     if (!_summary_row)
         return;
     hold_scroll_anchor();
+    update_stage_durations();
     const bool simple = _simple_radioButton->isChecked();
     QString text;
     QString full;
@@ -2663,6 +2778,7 @@ void TriggerDock::update_summary()
 
 QJsonObject TriggerDock::get_session()
 {
+    commit_typed_durations();
     QJsonObject trigSes;
     // Advanced and serial are both "advTriggerMode", told apart by the page,
     // as before there was a serial button.
@@ -2812,6 +2928,9 @@ void TriggerDock::setup_adv_tab()
     _inv1_comboBox_list.clear();
     _contiguous_checkbox_list.clear();
     _count_exp_label_list.clear();
+    _duration_label_list.clear();
+    _duration_lineEdit_list.clear();
+    _duration_rate_label_list.clear();
     _legend_entries.clear();
     _stage_page_list.clear();
     _pattern0_label_list.clear();
@@ -2923,6 +3042,24 @@ void TriggerDock::setup_adv_tab()
         contiguous->setStyleSheet(CheckBoxGap);
         connect(contiguous, &QCheckBox::toggled, this, [this] { update_summary(); });
         _contiguous_checkbox_list.push_back(contiguous);
+        // Matches in a row as a time, at the next capture's sample rate;
+        // a time typed in sets the counter (update_stage_durations()).
+        QLabel *duration_label = new QLabel(page);
+        PopupLineEdit *duration = new PopupLineEdit(page);
+        duration_label->setBuddy(duration);
+        QLabel *duration_rate = new QLabel(page);
+        // Its room is kept while hidden, so ticking "in a row" moves nothing.
+        QSizePolicy rate_policy = duration_rate->sizePolicy();
+        rate_policy.setRetainSizeWhenHidden(true);
+        duration_rate->setSizePolicy(rate_policy);
+        _duration_label_list.push_back(duration_label);
+        _duration_lineEdit_list.push_back(duration);
+        _duration_rate_label_list.push_back(duration_rate);
+        // Pages of an earlier setup go later; their fields may still send.
+        connect(duration, &QLineEdit::editingFinished, this, [this, i, duration] {
+            if (i < _duration_lineEdit_list.size() && _duration_lineEdit_list.at(i) == duration)
+                commit_duration(i);
+        });
 
         auto pattern0_label = new QLabel(page);
         auto pattern1_label = new QLabel(page);
@@ -2956,14 +3093,19 @@ void TriggerDock::setup_adv_tab()
         grid->addLayout(logic_row, row++, 0);
         add_pattern(pattern1_label, inv1, value1_high, value1);
         grid->addItem(new QSpacerItem(0, 5), row++, 0);
-        auto count_row = new QHBoxLayout();
-        count_row->setSpacing(5);
-        count_row->addWidget(count_label);
-        count_row->addWidget(count);
-        count_row->addSpacing(10);
-        count_row->addWidget(contiguous);
-        count_row->addStretch(1);
-        grid->addLayout(count_row, row++, 0);
+        // The counter over its duration, the two fields lined up.
+        auto count_grid = new QGridLayout();
+        count_grid->setHorizontalSpacing(5);
+        count_grid->setVerticalSpacing(5);
+        count_grid->addWidget(count_label, 0, 0);
+        count_grid->addWidget(count, 0, 1);
+        count_grid->setColumnMinimumWidth(2, 5);
+        count_grid->addWidget(contiguous, 0, 3);
+        count_grid->addWidget(duration_label, 1, 0);
+        count_grid->addWidget(duration, 1, 1);
+        count_grid->addWidget(duration_rate, 1, 3);
+        count_grid->setColumnStretch(4, 1);
+        grid->addLayout(count_grid, row++, 0);
 
         auto page_layout = new QVBoxLayout(page);
         page_layout->setContentsMargins(0, 0, 0, 0);
@@ -3193,7 +3335,8 @@ void TriggerDock::update_tab_order()
         order << _value0_lineEdit_list.at(i) << _logic_comboBox_list.at(i) << _inv1_comboBox_list.at(i);
         if (auto high = ext32_field(_value1_ext32_lineEdit_list, i))
             order << high;
-        order << _value1_lineEdit_list.at(i) << _count_spinBox_list.at(i) << _contiguous_checkbox_list.at(i);
+        order << _value1_lineEdit_list.at(i) << _count_spinBox_list.at(i) << _contiguous_checkbox_list.at(i)
+              << _duration_lineEdit_list.at(i);
     }
     // One stop for each grid: only its current cell takes Tab.
     if (_stage_grid)
@@ -3594,6 +3737,17 @@ void TriggerDock::UpdateFont()
     align_rulers();
     // Room for a 16-bit value with its 0x.
     _serial_hex_lineEdit->setFixedWidth(_serial_hex_lineEdit->fontMetrics().horizontalAdvance(QStringLiteral("0xFFFF")) + 20);
+    // The counter and its duration as wide as ten digits (a 32-bit count),
+    // not Qt's default of about 17 characters: with "at 250 MHz" beside the
+    // duration that set the dock's width in Chinese. The frame and padding
+    // as in update_bus_metrics().
+    for (auto list : {&_count_spinBox_list, &_duration_lineEdit_list}) {
+        for (auto field : *list) {
+            const QFontMetrics field_fm(field->font());
+            const int frame = field->minimumSizeHint().width() - field_fm.maxWidth();
+            field->setFixedWidth(frame + field_fm.horizontalAdvance(QStringLiteral("0000000000")) + 4);
+        }
+    }
 
     // The serial page takes the height its one-column layout needs (it used
     // to be a fixed estimate).

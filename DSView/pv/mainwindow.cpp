@@ -335,6 +335,16 @@ namespace pv
         _trigger_dock->setVisible(false);
         _trigger_widget = new dock::TriggerDock(_trigger_dock, _session);        
         _trigger_dock->setWidget(_trigger_widget);
+        // The stages' durations use the rate the next capture uses: the
+        // toolbar writes its rate to the device only at Start.
+        _trigger_widget->set_sample_rate_source([this]() -> uint64_t {
+            DeviceAgent *device = _session->get_device();
+            if (!device->have_instance())
+                return 0;
+            if (device->is_external_clock())
+                return device->get_sample_rate();
+            return _sampling_bar->selected_sample_rate();
+        });
 
         _dso_trigger_dock = new QDockWidget(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger settings"), this);
         _dso_trigger_dock->setObjectName("dso_trigger_dock");

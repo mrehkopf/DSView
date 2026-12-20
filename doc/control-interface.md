@@ -232,6 +232,9 @@ where.
   the reported position can be one sample before the last match. The part
   before the trigger came out a few samples short of `position` (rounded down to
   a multiple of 64 samples).
+- **Counts above 65535:** the U3Pro32's stage counter takes them. At 250 MHz a
+  stage of 2,000,000 samples in a row (8 ms) fired on a level held for 8.6 ms,
+  and one of 2,250,000 (9 ms) did not.
 
 ## Capturing
 

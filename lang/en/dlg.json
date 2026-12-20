@@ -592,6 +592,26 @@
         "text": "%1, for %2 samples in a row"
     },
     {
+        "id": "IDS_DLG_TRIG_IN_A_ROW_TIME",
+        "text": "%1, for %2 samples (%3) in a row"
+    },
+    {
+        "id": "IDS_DLG_TRIG_DURATION_LABEL",
+        "text": "Duration:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_DURATION",
+        "text": "Duration"
+    },
+    {
+        "id": "IDS_DLG_TRIG_AT_RATE",
+        "text": "at %1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_DURATION_HELP",
+        "text": "How long the matches in a row last at the sample rate of the next capture (with an external clock, the rate set in Options). Type a time such as 2.5 µs or 2.5u to set the counter; it rounds up to whole samples, and a number without a unit keeps the unit shown. Another sample rate keeps the counter, so the duration changes with it."
+    },
+    {
         "id": "IDS_DLG_TRIG_STAGE",
         "text": "Stage %1 waits for %2."
     },
