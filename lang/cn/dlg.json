@@ -505,11 +505,11 @@
     },
     {
         "id": "IDS_DLG_SIMPLE_TRIGGER",
-        "text": "简单触发模式"
+        "text": "简单触发"
     },
     {
         "id": "IDS_DLG_ADVANCED_TRIGGER",
-        "text": "高级触发模式"
+        "text": "高级触发"
     },
     {
         "id": "IDS_DLG_TRIGGER_POSITION",
@@ -517,43 +517,39 @@
     },
     {
         "id": "IDS_DLG_TOTAL_TRIGGER_STAGES",
-        "text": "总触发等级： "
+        "text": "阶段数："
     },
     {
         "id": "IDS_DLG_START_FLAG",
-        "text": "开始标志： "
+        "text": "开始条件："
     },
     {
         "id": "IDS_DLG_STOP_FLAG",
-        "text": "停止标志： "
+        "text": "停止条件："
     },
     {
         "id": "IDS_DLG_CLOCK_FLAG",
-        "text": "时钟标志： "
+        "text": "时钟边沿："
     },
     {
         "id": "IDS_DLG_DATA_CHANNEL",
-        "text": "数据通道： "
+        "text": "数据通道："
     },
     {
         "id": "IDS_DLG_DATA_VALUE",
-        "text": "数据值： "
+        "text": "数据值："
     },
     {
         "id": "IDS_DLG_SERIAL_TRIGGER",
         "text": "串行触发"
     },   
     {
-        "id": "IDS_DLG_STAGE_TRIGGER",
-        "text": "多级触发"
-    },
-    {
         "id": "IDS_DLG_SERIAL_NOTE_LABEL",
-        "text": "X: 不关心\n0: 低电平\n1: 高电平\nR: 上升沿\nF: 下降沿\nC: 上升/下降沿"
+        "text": "X: 无关\n0: 低电平\n1: 高电平\nR: 上升沿\nF: 下降沿\nC: 上升或下降沿"
     },  
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "数据位： "
+        "text": "数据位："
     },
     {
         "id": "IDS_DLG_INV",
@@ -565,7 +561,279 @@
     },
     {
         "id": "IDS_DLG_COUNTER_LABEL",
-        "text": "计数： "
+        "text": "计数："
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_LABEL",
+        "text": "触发位置："
+    },
+    {
+        "id": "IDS_DLG_TRIG_SUMMARY",
+        "text": "触发条件：%1。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NONE",
+        "text": "无触发：立即开始采集。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ITEM",
+        "text": "%1：%2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_MORE",
+        "text": "%1，另有 %2 项"
+    },
+    {
+        "id": "IDS_DLG_TRIG_WHILE",
+        "text": "%1，同时 %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_BUS",
+        "text": "%1 = %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ANY",
+        "text": "任意采样点"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NOT",
+        "text": "除（%1）以外"
+    },
+    {
+        "id": "IDS_DLG_TRIG_BOTH",
+        "text": "（%1）且（%2）"
+    },
+    {
+        "id": "IDS_DLG_TRIG_EITHER",
+        "text": "（%1）或（%2）"
+    },
+    {
+        "id": "IDS_DLG_TRIG_TIMES",
+        "text": "%1，%2 次"
+    },
+    {
+        "id": "IDS_DLG_TRIG_IN_A_ROW",
+        "text": "%1，连续 %2 个采样点"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGE",
+        "text": "阶段 %1 等待 %2。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_THEN",
+        "text": "然后触发。"
+    },
+    {
+        "id": "IDS_DLG_SER_READ",
+        "text": "在每个 %2 读取 %1。"
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH_ANY",
+        "text": "数据值全部为无关，因此读到任何值都会触发。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_HEADER_UNUSED",
+        "text": "通道名称旁设置的条件只适用于简单触发。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_COPY_SIMPLE",
+        "text": "复制到阶段 1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_COPY_SIMPLE_HELP",
+        "text": "用这些条件替换阶段 1 的模式 1。"
+    },
+    {
+        "id": "IDS_DLG_BUS_ADD_DECODER",
+        "text": "添加并行解码器..."
+    },
+    {
+        "id": "IDS_DLG_TRIG_NONE_HINT",
+        "text": "可使用各通道名称旁的按钮设置条件。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_HELP",
+        "text": "触发前记录的采集比例。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_TIME",
+        "text": "%1 % 对应触发前 %2。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_CAP",
+        "text": "在此采样率和时长下，设备内存最多允许 %1 %。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_UNDO",
+        "text": "撤销"
+    },
+    {
+        "id": "IDS_DLG_TRIG_UNDO_HELP",
+        "text": "恢复“全部清除”移除的触发条件。"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_LOOP",
+        "text": "循环模式下无法设置触发。"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_BUSY",
+        "text": "采集进行中无法更改触发。"
+    },
+    {
+        "id": "IDS_DLG_HEADER_CHANNEL",
+        "text": "%1，触发：%2"
+    },
+    {
+        "id": "IDS_DLG_HEADER_CHANNEL_NO_TRIGGER",
+        "text": "%1，无法触发"
+    },
+    {
+        "id": "IDS_DLG_HEADER_NO_TRIGGER",
+        "text": "只有主分析仪 A1 可以触发。"
+    },
+    {
+        "id": "IDS_DLG_ACC_CONTIGUOUS",
+        "text": "连续匹配"
+    },
+    {
+        "id": "IDS_DLG_TRIG_MATCHES",
+        "text": "匹配"
+    },
+    {
+        "id": "IDS_DLG_TRIG_DIFFERS",
+        "text": "不匹配"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_START",
+        "text": "开始"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_STOP",
+        "text": "停止"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_CLOCK",
+        "text": "时钟"
+    },
+    {
+        "id": "IDS_DLG_ACC_CELL",
+        "text": "%1，%2：%3"
+    },
+    {
+        "id": "IDS_DLG_ACC_CELL1",
+        "text": "%1：%2"
+    },
+    {
+        "id": "IDS_DLG_SER_READ_EVERY",
+        "text": "在每个采样点读取 %1。"
+    },
+    {
+        "id": "IDS_DLG_SER_AFTER_EVERY",
+        "text": "在 %1 之后，于每个采样点读取 %2。"
+    },
+    {
+        "id": "IDS_DLG_SER_AFTER",
+        "text": "在 %1 之后，于每个 %3 读取 %2。"
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH",
+        "text": "当最近读取的 %1 位等于 %2 时触发。"
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH_ONE",
+        "text": "当最近读取的 1 位等于 %1 时触发。"
+    },
+    {
+        "id": "IDS_DLG_SER_STOP",
+        "text": "遇到 %1 时清除已读取的位。"
+    },
+    {
+        "id": "IDS_DLG_BUS_APPLIED",
+        "text": "总线通道已设为 %1。"
+    },
+    {
+        "id": "IDS_DLG_BUS_BITS_ON",
+        "text": "A%2 上的 %1"
+    },
+    {
+        "id": "IDS_DLG_BUS_UNMAPPED_BIT",
+        "text": "D%1 在解码器中未分配通道，因此必须为 0。"
+    },
+    {
+        "id": "IDS_DLG_BUS_UNAVAILABLE_CH",
+        "text": "D%1 位于通道 %2，该通道已禁用或在当前设备模式下不可用。"
+    },
+    {
+        "id": "IDS_DLG_BUS_CONFLICT_CH",
+        "text": "D%1 和 D%2 都位于通道 %3，但要求的电平不同。"
+    },
+    {
+        "id": "IDS_DLG_TRIG_CLEAR_ALL",
+        "text": "全部清除"
+    },
+    {
+        "id": "IDS_DLG_TRIG_CLEAR_ALL_HELP",
+        "text": "清除所有通道的触发条件。"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NEED_DSLOGIC",
+        "text": "高级触发和串行触发需要 DSLogic。"
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_MODES_NO_STREAM",
+        "text": "流模式只支持简单触发。"
+    },
+    {
+        "id": "IDS_DLG_ACC_BUS_PATTERN",
+        "text": "总线值设置的模式"
+    },
+    {
+        "id": "IDS_DLG_ACC_CHANNELS",
+        "text": "%1，通道 %2 至 %3"
+    },
+    {
+        "id": "IDS_DLG_ACC_LOGIC",
+        "text": "两个模式的组合方式"
+    },
+    {
+        "id": "IDS_DLG_ACC_MATCH",
+        "text": "%1，比较方式"
+    },
+    {
+        "id": "IDS_DLG_ACC_SERIAL_HEX",
+        "text": "十六进制数据值"
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE",
+        "text": "阶段 %1：%2"
+    },
+    {
+        "id": "IDS_DLG_ACC_STAGE_TAB",
+        "text": "阶段 %1"
+    },
+    {
+        "id": "IDS_DLG_CONTIGUOUS_HELP",
+        "text": "匹配必须出现在连续的采样点上，例如电平持续指定数量的采样点。"
+    },
+    {
+        "id": "IDS_DLG_COUNTER_HELP",
+        "text": "进入下一阶段或触发之前，本阶段需要匹配的次数。"
+    },
+    {
+        "id": "IDS_DLG_LOGIC_HELP",
+        "text": "两个模式的组合方式：两者都须匹配（与），或任一匹配（或）。"
+    },
+    {
+        "id": "IDS_DLG_MATCH_HELP",
+        "text": "匹配：通道符合模式时匹配。不匹配：不符合时匹配。"
+    },
+    {
+        "id": "IDS_DLG_HEADER_NAME",
+        "text": "通道"
+    },
+    {
+        "id": "IDS_DLG_HEADER_KEYS",
+        "text": "上下方向键选择通道。按 R（上升沿）、1（高电平）、F（下降沿）、0（低电平）或 C（上升或下降沿）设置其触发；按 X 清除。"
     },
     {
         "id": "IDS_DLG_CONTIGUOUS",
@@ -577,11 +845,11 @@
     },
     {
         "id": "IDS_DLG_OR",
-        "text": "Or"
+        "text": "或"
     },
     {
         "id": "IDS_DLG_AND",
-        "text": "And"
+        "text": "与"
     },
     {
         "id": "IDS_DLG_HZ",
@@ -785,11 +1053,7 @@
     },
     {
         "id": "IDS_DLG_SERIAL_HEX",
-        "text": "十六进制 :"
-    },
-    {
-        "id": "IDS_DLG_SERIAL_INPUT_AS_HEX",
-        "text": "以十六进制格式输入"
+        "text": "十六进制："
     },
     {
         "id": "IDS_DLG_USE_ABORT_DATA_REPEAT",
@@ -969,11 +1233,11 @@
     },
     {
         "id": "IDS_DLG_BUS_PATTERN0",
-        "text": "模式 0"
+        "text": "模式 1"
     },
     {
         "id": "IDS_DLG_BUS_PATTERN1",
-        "text": "模式 1"
+        "text": "模式 2"
     },
     {
         "id": "IDS_DLG_BUS_NAME",
@@ -1005,7 +1269,7 @@
     },
     {
         "id": "IDS_DLG_BUS_PARTIAL",
-        "text": "只有主分析仪可以触发，因此触发条件忽略 %1，无论这些位的电平如何都会触发。十六进制值中被忽略的位显示为 0。"
+        "text": "只有主分析仪 A1 可以触发，因此触发条件忽略 %1，无论这些位的电平如何都会触发。十六进制值中被忽略的位显示为 0。"
     },
     {
         "id": "IDS_DLG_BUS_NO_TRIGGER",
@@ -1017,7 +1281,7 @@
     },
     {
         "id": "IDS_DLG_BUS_SIMPLE",
-        "text": "简单触发 · 十六进制"
+        "text": "设置总线通道的简单触发："
     },
     {
         "id": "IDS_DLG_BUS_STAGE_TARGET",
@@ -1029,7 +1293,7 @@
     },
     {
         "id": "IDS_DLG_BUS_CUSTOM",
-        "text": "自定义"
+        "text": "混合"
     },
     {
         "id": "IDS_DLG_BUS_CONFIGURE",
@@ -1061,7 +1325,7 @@
     },
     {
         "id": "IDS_DLG_BUS_CLEAR",
-        "text": "清除"
+        "text": "无关"
     },
     {
         "id": "IDS_DLG_BUS_CLEAR_HELP",

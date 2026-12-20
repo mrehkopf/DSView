@@ -414,42 +414,49 @@ void LogicSignal::paint_type_options(QPainter &p, int right, const QPoint pt, QC
 
     // Scale the glyph insets/stroke so the trigger symbols grow with the box.
     const double sc = get_label_scale();
-    const double i5 = 5 * sc;
-    const double i7 = 7 * sc;
-    const double i2 = 2 * sc;
 
     p.setPen(QPen(option_fore, max(2.0, 2 * sc), Qt::SolidLine));
     p.setBrush(Qt::transparent);
-    p.drawLine(QPointF(posTrig_rect.left() + i5, posTrig_rect.bottom() - i5),
-               QPointF(posTrig_rect.center().x(), posTrig_rect.bottom() - i5));
-    p.drawLine(QPointF(posTrig_rect.center().x(), posTrig_rect.bottom() - i5),
-               QPointF(posTrig_rect.center().x(), posTrig_rect.top() + i5));
-    p.drawLine(QPointF(posTrig_rect.center().x(), posTrig_rect.top() + i5),
-               QPointF(posTrig_rect.right() - i5, posTrig_rect.top() + i5));
+    paint_trigger_glyph(p, posTrig_rect, POSTRIG, sc);
+    paint_trigger_glyph(p, higTrig_rect, HIGTRIG, sc);
+    paint_trigger_glyph(p, negTrig_rect, NEGTRIG, sc);
+    paint_trigger_glyph(p, lowTrig_rect, LOWTRIG, sc);
+    paint_trigger_glyph(p, edgeTrig_rect, EDGTRIG, sc);
+}
 
-    p.drawLine(QPointF(higTrig_rect.left() + i5, higTrig_rect.top() + i5),
-               QPointF(higTrig_rect.right() - i5, higTrig_rect.top() + i5));
+void LogicSignal::paint_trigger_glyph(QPainter &p, const QRectF &box, int type, double scale)
+{
+    // The insets are those of the channel header's 20px boxes, scaled.
+    const double i5 = 5 * scale;
+    const double i7 = 7 * scale;
+    const double i2 = 2 * scale;
+    const double cx = box.center().x();
 
-    p.drawLine(QPointF(negTrig_rect.left() + i5, negTrig_rect.top() + i5),
-               QPointF(negTrig_rect.center().x(), negTrig_rect.top() + i5));
-    p.drawLine(QPointF(negTrig_rect.center().x(), negTrig_rect.top() + i5),
-               QPointF(negTrig_rect.center().x(), negTrig_rect.bottom() - i5));
-    p.drawLine(QPointF(negTrig_rect.center().x(), negTrig_rect.bottom() - i5),
-               QPointF(negTrig_rect.right() - i5, negTrig_rect.bottom() - i5));
-
-    p.drawLine(QPointF(lowTrig_rect.left() + i5, lowTrig_rect.bottom() - i5),
-               QPointF(lowTrig_rect.right() - i5, lowTrig_rect.bottom() - i5));
-
-    p.drawLine(QPointF(edgeTrig_rect.left() + i5, edgeTrig_rect.top() + i5),
-               QPointF(edgeTrig_rect.center().x() - i2, edgeTrig_rect.top() + i5));
-    p.drawLine(QPointF(edgeTrig_rect.center().x() + i2 , edgeTrig_rect.top() + i5),
-               QPointF(edgeTrig_rect.right() - i5, edgeTrig_rect.top() + i5));
-    p.drawLine(QPointF(edgeTrig_rect.center().x(), edgeTrig_rect.top() + i7),
-               QPointF(edgeTrig_rect.center().x(), edgeTrig_rect.bottom() - i7));
-    p.drawLine(QPointF(edgeTrig_rect.left() + i5, edgeTrig_rect.bottom() - i5),
-               QPointF(edgeTrig_rect.center().x() - i2, edgeTrig_rect.bottom() - i5));
-    p.drawLine(QPointF(edgeTrig_rect.center().x() + i2, edgeTrig_rect.bottom() - i5),
-               QPointF(edgeTrig_rect.right() - i5, edgeTrig_rect.bottom() - i5));
+    switch (type) {
+    case POSTRIG:
+        p.drawLine(QPointF(box.left() + i5, box.bottom() - i5), QPointF(cx, box.bottom() - i5));
+        p.drawLine(QPointF(cx, box.bottom() - i5), QPointF(cx, box.top() + i5));
+        p.drawLine(QPointF(cx, box.top() + i5), QPointF(box.right() - i5, box.top() + i5));
+        break;
+    case HIGTRIG:
+        p.drawLine(QPointF(box.left() + i5, box.top() + i5), QPointF(box.right() - i5, box.top() + i5));
+        break;
+    case NEGTRIG:
+        p.drawLine(QPointF(box.left() + i5, box.top() + i5), QPointF(cx, box.top() + i5));
+        p.drawLine(QPointF(cx, box.top() + i5), QPointF(cx, box.bottom() - i5));
+        p.drawLine(QPointF(cx, box.bottom() - i5), QPointF(box.right() - i5, box.bottom() - i5));
+        break;
+    case LOWTRIG:
+        p.drawLine(QPointF(box.left() + i5, box.bottom() - i5), QPointF(box.right() - i5, box.bottom() - i5));
+        break;
+    case EDGTRIG:
+        p.drawLine(QPointF(box.left() + i5, box.top() + i5), QPointF(cx - i2, box.top() + i5));
+        p.drawLine(QPointF(cx + i2, box.top() + i5), QPointF(box.right() - i5, box.top() + i5));
+        p.drawLine(QPointF(cx, box.top() + i7), QPointF(cx, box.bottom() - i7));
+        p.drawLine(QPointF(box.left() + i5, box.bottom() - i5), QPointF(cx - i2, box.bottom() - i5));
+        p.drawLine(QPointF(cx + i2, box.bottom() - i5), QPointF(box.right() - i5, box.bottom() - i5));
+        break;
+    }
 }
 
 bool LogicSignal::measure(const QPointF &p, uint64_t &index0, uint64_t &index1, uint64_t &index2)

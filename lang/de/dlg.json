@@ -29,7 +29,7 @@
     },
     {
         "id": "IDS_DLG_TRIGGER_DOCK_TITLE",
-        "text": "Trigger-Einstellungen"
+        "text": "Triggereinstellungen"
     },
     {
         "id": "IDS_DLG_PROTOCOL_DOCK_TITLE",
@@ -513,35 +513,31 @@
     },
     {
         "id": "IDS_DLG_TOTAL_TRIGGER_STAGES",
-        "text": "Anzahl Triggerstufen: "
+        "text": "Anzahl Triggerstufen:"
     },
     {
         "id": "IDS_DLG_START_FLAG",
-        "text": "Startbedingung: "
+        "text": "Startbedingung:"
     },
     {
         "id": "IDS_DLG_STOP_FLAG",
-        "text": "Stoppbedingung: "
+        "text": "Stoppbedingung:"
     },
     {
         "id": "IDS_DLG_CLOCK_FLAG",
-        "text": "Taktflanke: "
+        "text": "Taktflanke:"
     },
     {
         "id": "IDS_DLG_DATA_CHANNEL",
-        "text": "Datenkanal: "
+        "text": "Datenkanal:"
     },
     {
         "id": "IDS_DLG_DATA_VALUE",
-        "text": "Datenwert: "
+        "text": "Datenwert:"
     },
     {
         "id": "IDS_DLG_SERIAL_TRIGGER",
         "text": "Serieller Trigger"
-    },
-    {
-        "id": "IDS_DLG_STAGE_TRIGGER",
-        "text": "Stufentrigger"
     },
     {
         "id": "IDS_DLG_SERIAL_NOTE_LABEL",
@@ -549,7 +545,7 @@
     },
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "Datenbits: "
+        "text": "Datenbits:"
     },
     {
         "id": "IDS_DLG_INV",
@@ -561,11 +557,199 @@
     },
     {
         "id": "IDS_DLG_COUNTER_LABEL",
-        "text": "Zähler: "
+        "text": "Zähler:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_LABEL",
+        "text": "Triggerposition:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_WHILE",
+        "text": "%1, während %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_BUS",
+        "text": "%1 = %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ANY",
+        "text": "ein beliebiges Sample"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NOT",
+        "text": "alles außer (%1)"
+    },
+    {
+        "id": "IDS_DLG_TRIG_BOTH",
+        "text": "(%1) und (%2)"
+    },
+    {
+        "id": "IDS_DLG_TRIG_EITHER",
+        "text": "(%1) oder (%2)"
+    },
+    {
+        "id": "IDS_DLG_TRIG_TIMES",
+        "text": "%1, %2-mal"
+    },
+    {
+        "id": "IDS_DLG_TRIG_IN_A_ROW",
+        "text": "%1, %2 Samples in Folge"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGE",
+        "text": "Stufe %1 wartet auf %2."
+    },
+    {
+        "id": "IDS_DLG_TRIG_THEN",
+        "text": "Danach löst der Trigger aus."
+    },
+    {
+        "id": "IDS_DLG_SER_READ",
+        "text": "Der Trigger liest %1 jeweils bei der Taktflanke (%2) ein."
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH_ANY",
+        "text": "Er löst bei jedem eingelesenen Wert aus, da der Datenwert ganz beliebig ist."
+    },
+    {
+        "id": "IDS_DLG_TRIG_HEADER_UNUSED",
+        "text": "Die Bedingungen neben den Kanalnamen gelten nur für den einfachen Trigger."
+    },
+    {
+        "id": "IDS_DLG_TRIG_COPY_SIMPLE",
+        "text": "In Stufe 1 übernehmen"
+    },
+    {
+        "id": "IDS_DLG_TRIG_COPY_SIMPLE_HELP",
+        "text": "Ersetzt Muster 1 von Stufe 1 durch diese Bedingungen."
+    },
+    {
+        "id": "IDS_DLG_BUS_ADD_DECODER",
+        "text": "Parallel-Decoder hinzufügen..."
+    },
+    {
+        "id": "IDS_DLG_TRIG_NONE_HINT",
+        "text": "Bedingungen setzen Sie mit den Schaltflächen neben den Kanalnamen."
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_HELP",
+        "text": "Anteil der Erfassung vor dem Trigger."
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_TIME",
+        "text": "Bei %1 % liegen %2 vor dem Trigger."
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_CAP",
+        "text": "Bei dieser Abtastrate und Dauer erlaubt der Gerätespeicher höchstens %1 %."
+    },
+    {
+        "id": "IDS_DLG_TRIG_UNDO",
+        "text": "Rückgängig"
+    },
+    {
+        "id": "IDS_DLG_TRIG_UNDO_HELP",
+        "text": "Stellt die Triggerbedingungen wieder her, die „Alle löschen“ entfernt hat."
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_LOOP",
+        "text": "Im Modus „Endlos“ lässt sich der Trigger nicht einstellen."
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_BUSY",
+        "text": "Während einer Erfassung lässt sich der Trigger nicht ändern."
+    },
+    {
+        "id": "IDS_DLG_HEADER_CHANNEL",
+        "text": "%1, Trigger: %2"
+    },
+    {
+        "id": "IDS_DLG_HEADER_CHANNEL_NO_TRIGGER",
+        "text": "%1, kann nicht triggern"
+    },
+    {
+        "id": "IDS_DLG_HEADER_NO_TRIGGER",
+        "text": "Nur A1, das Hauptgerät, kann triggern."
+    },
+    {
+        "id": "IDS_DLG_ACC_CONTIGUOUS",
+        "text": "Treffer in Folge"
+    },
+    {
+        "id": "IDS_DLG_TRIG_MATCHES",
+        "text": "trifft zu"
+    },
+    {
+        "id": "IDS_DLG_TRIG_DIFFERS",
+        "text": "trifft nicht zu"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_START",
+        "text": "Start"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_STOP",
+        "text": "Stopp"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_CLOCK",
+        "text": "Takt"
+    },
+    {
+        "id": "IDS_DLG_ACC_CELL",
+        "text": "%1, %2: %3"
+    },
+    {
+        "id": "IDS_DLG_ACC_CELL1",
+        "text": "%1: %2"
+    },
+    {
+        "id": "IDS_DLG_SER_READ_EVERY",
+        "text": "Der Trigger liest %1 bei jedem Sample ein."
+    },
+    {
+        "id": "IDS_DLG_SER_AFTER_EVERY",
+        "text": "Nach dem Start (%1) liest der Trigger %2 bei jedem Sample ein."
+    },
+    {
+        "id": "IDS_DLG_SER_AFTER",
+        "text": "Nach dem Start (%1) liest der Trigger %2 jeweils bei der Taktflanke (%3) ein."
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH",
+        "text": "Er löst aus, wenn die letzten %1 eingelesenen Bits %2 sind."
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH_ONE",
+        "text": "Er löst aus, wenn das letzte eingelesene Bit %1 ist."
+    },
+    {
+        "id": "IDS_DLG_SER_STOP",
+        "text": "Der Stopp (%1) verwirft die eingelesenen Bits."
+    },
+    {
+        "id": "IDS_DLG_BUS_APPLIED",
+        "text": "Die Buskanäle sind jetzt auf %1 gesetzt."
+    },
+    {
+        "id": "IDS_DLG_BUS_BITS_ON",
+        "text": "%1 auf A%2"
+    },
+    {
+        "id": "IDS_DLG_BUS_UNMAPPED_BIT",
+        "text": "D%1 ist im Decoder keinem Kanal zugewiesen und muss daher 0 sein."
+    },
+    {
+        "id": "IDS_DLG_BUS_UNAVAILABLE_CH",
+        "text": "D%1 liegt auf Kanal %2, der deaktiviert oder im aktuellen Gerätemodus nicht verfügbar ist."
+    },
+    {
+        "id": "IDS_DLG_BUS_CONFLICT_CH",
+        "text": "D%1 und D%2 liegen beide auf Kanal %3, erfordern aber unterschiedliche Pegel."
     },
     {
         "id": "IDS_DLG_CONTIGUOUS",
-        "text": "Aufeinanderfolgend"
+        "text": "in Folge"
     },
     {
         "id": "IDS_DLG_STAGE",
@@ -788,10 +972,6 @@
         "text": "Hex:"
     },
     {
-        "id": "IDS_DLG_SERIAL_INPUT_AS_HEX",
-        "text": "Eingabe als Hexwert"
-    },
-    {
         "id": "IDS_DLG_USE_ABORT_DATA_REPEAT",
         "text": "Bei Stopp im Wiederholmodus auch unvollständige Daten anzeigen"
     },
@@ -965,11 +1145,11 @@
     },
     {
         "id": "IDS_DLG_BUS_PATTERN0",
-        "text": "Muster 0"
+        "text": "Muster 1"
     },
     {
         "id": "IDS_DLG_BUS_PATTERN1",
-        "text": "Muster 1"
+        "text": "Muster 2"
     },
     {
         "id": "IDS_DLG_BUS_NAME",
@@ -1001,7 +1181,7 @@
     },
     {
         "id": "IDS_DLG_BUS_PARTIAL",
-        "text": "Nur das Hauptgerät kann triggern. Der Trigger ignoriert daher %1 und löst unabhängig von den dortigen Pegeln aus. Der Hexwert zeigt ignorierte Bits als 0."
+        "text": "Nur A1, das Hauptgerät, kann triggern. Der Trigger ignoriert daher %1 und löst unabhängig von den dortigen Pegeln aus. Der Hexwert zeigt ignorierte Bits als 0."
     },
     {
         "id": "IDS_DLG_BUS_NO_TRIGGER",
@@ -1025,11 +1205,11 @@
     },
     {
         "id": "IDS_DLG_BUS_CUSTOM",
-        "text": "Benutzerdefiniert"
+        "text": "Gemischt"
     },
     {
         "id": "IDS_DLG_BUS_CONFIGURE",
-        "text": "Konfigurieren Sie einen Parallel-Decoder, um einen Bus-Triggerwert einzugeben."
+        "text": "Konfigurieren Sie einen Parallel-Decoder, um einen Triggerwert für den Bus einzugeben."
     },
     {
         "id": "IDS_DLG_BUS_ACQUIRING",
@@ -1057,7 +1237,7 @@
     },
     {
         "id": "IDS_DLG_BUS_CLEAR",
-        "text": "Löschen"
+        "text": "Beliebig"
     },
     {
         "id": "IDS_DLG_BUS_CLEAR_HELP",
@@ -1765,11 +1945,11 @@
     },
     {
         "id": "IDS_DLG_HEADER_KEYS",
-        "text": "Pfeil hoch und Pfeil runter wählen einen Kanal. Seinen Trigger setzen R (steigende Flanke), F (fallende Flanke), 1 (High-Pegel), 0 (Low-Pegel) und C (steigende oder fallende Flanke); X löscht ihn."
+        "text": "Pfeil hoch und Pfeil runter wählen einen Kanal. Seinen Trigger setzen R (steigende Flanke), 1 (High-Pegel), F (fallende Flanke), 0 (Low-Pegel) und C (steigende oder fallende Flanke); X löscht ihn."
     },
     {
         "id": "IDS_DLG_MATCH_HELP",
-        "text": "==: Das Muster trifft zu, wenn die Kanäle es zeigen. !=: wenn nicht."
+        "text": "Trifft zu: Das Muster trifft zu, wenn die Kanäle es zeigen. Trifft nicht zu: wenn nicht."
     },
     {
         "id": "IDS_DLG_LOGIC_HELP",
@@ -1805,7 +1985,7 @@
     },
     {
         "id": "IDS_DLG_TRIG_SUMMARY",
-        "text": "Trigger auf %1."
+        "text": "Der Trigger wartet auf %1."
     },
     {
         "id": "IDS_DLG_ACC_STAGE",

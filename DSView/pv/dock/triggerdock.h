@@ -37,7 +37,8 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QScrollArea>
-#include <QTabWidget>
+#include <QListWidget>
+#include <QTabBar>
 #include <vector>
 #include "../ui/dscombobox.h"
 #include "../interface/icallbacks.h"
@@ -51,8 +52,10 @@ class SigSession;
 
 namespace dock {
 
-// The advanced and serial editors, one shown at a time (triggerdock.cpp).
+// The advanced and serial editors, one shown at a time, and the conditions
+// by channel (triggerdock.cpp).
 class PageStack;
+class ChannelGrid;
 
 class TriggerDock : public QScrollArea, public IUiWindow
 {
@@ -125,6 +128,8 @@ public:
 
 signals:
     void trigger_changed();
+    // Asks for a Parallel decoder, whose options assign its channels.
+    void add_parallel_decoder();
 
 private:
     void retranslateUi();
@@ -132,8 +137,12 @@ private:
 
     void setup_adv_tab();
     void lineEdit_highlight(PopupLineEdit *dst);
+    void highlight_fields();
+    void align_rulers();
     void setup_bus_editor();
-    void set_bus_status(const QString &message, const QString &warning = QString());
+    enum class BusStatus { Message, Error, ValueError };
+    void set_bus_status(const QString &message, const QString &warning = QString(),
+                        BusStatus kind = BusStatus::Message);
     void change_bus_pattern(bool clear);
     trigger::ChannelPattern simple_pattern() const;
     trigger::ChannelPattern bus_target_pattern() const;
@@ -141,6 +150,10 @@ private:
     QSet<int> untriggerable_bus_channels() const;
     QString bus_partial_warning(const trigger::BusMapping &mapping, const QSet<int> &untriggerable) const;
     QString bus_value_error(trigger::BusValueError error) const;
+    // The error for a value the editor couldn't take, naming the bit and the
+    // channel where it can (unassigned bit, unavailable channel, conflict).
+    QString bus_value_error(trigger::BusValueError error, const trigger::BusMapping &mapping,
+                            const QString &text) const;
     void update_trigger_mode();
     // A pattern from a low (channels 0-15) and an optional high (16-31) field.
     trigger::ChannelPattern read_pattern(PopupLineEdit *low, PopupLineEdit *high) const;
@@ -170,7 +183,6 @@ private slots:
     void serial_trigger();
     void widget_enable(int index);
     void value_changed();
-    void on_hex_checkbox_click(bool ck);
     void on_serial_value_changed(const QString &v);
     void on_serial_hex_changed();
     void update_bus_editor();
@@ -178,6 +190,7 @@ private slots:
     void apply_bus_value();
     void clear_bus_value();
     void on_simple_trigger_changed();
+    void on_channel_renamed();
 
 private:
     enum AdvPage { StagePage = 0, SerialPage = 1 };
@@ -189,8 +202,24 @@ private:
     bool trigger_modes_available(QString &reason) const;
     void update_mode_availability();
     void enter_adv_mode(int page);
-    // "Triggers on: ..." for the simple trigger, with Clear all.
+    // What the trigger fires on, in words: the simple trigger (with Clear
+    // all), each active stage, or the serial trigger.
     void update_summary();
+    // A pattern's conditions in words: edges first, then each bus whose
+    // channels all have levels as its value, then the other levels.
+    struct ConditionItems {
+        QStringList edges;
+        QStringList levels;
+        bool isEmpty() const { return edges.isEmpty() && levels.isEmpty(); }
+    };
+    ConditionItems condition_items(const trigger::ChannelPattern &pattern) const;
+    // The items as one phrase ("A while B, C"): all of them, or the first
+    // three and how many more when there are over four.
+    QString conditions_phrase(const ConditionItems &items, bool all) const;
+    QString pattern_phrase(const trigger::ChannelPattern &pattern, bool negated, bool all) const;
+    QString stages_readback(bool all) const;
+    QString serial_readback(bool all) const;
+    QMap<int, QString> channel_names() const;
     // The X/0/1/R/F/C legend, one line per code, in the UI language.
     QStringList legend_lines() const;
     // A legend for a stage or the serial page: each code beside its meaning,
@@ -217,8 +246,30 @@ private:
     // say it all: stage, pattern and channel range.
     void update_accessible_names();
     // A tab for each active stage, and none at all for a single stage.
+    // A row in the stage list for each active stage; the stage being edited
+    // stays within them.
     void update_stage_tabs();
-    void update_stage_tabs_style();
+    // No trigger edits while a capture runs or in loop mode, and why.
+    void update_lock();
+    // The trigger position's tooltip: the share before the trigger, as a time.
+    void update_position_help();
+    // The wheel changes a field, box or slider only while it has the focus.
+    void guard_wheel();
+    // Edits the given stage: its settings, the grid, the bus editor's target.
+    void select_stage(int stage);
+    // The grids' rows: the channels that can trigger, by name.
+    void update_grid_rows();
+    // The grids' buttons from the pattern fields they edit.
+    void refresh_grids();
+    // As tall as its rows, so it never scrolls.
+    void fit_stage_list();
+    // A stage in words, without the stage number.
+    QString stage_phrase(int stage, bool all) const;
+    // The data value's positions past Data bits are ignored, so show them as X.
+    void normalize_serial_value();
+    // The hex field into the data value: while typing, or done (then the
+    // field shows the value as it is).
+    void apply_serial_hex(bool finished);
     // Tab through the stage count, the bus editor and the stage editor in
     // the order they appear.
     void update_tab_order();
@@ -236,6 +287,15 @@ private:
     QRadioButton *_serial_radioButton;
     // Why the advanced and serial triggers can't be chosen, when they can't.
     QLabel *_mode_note;
+    QLabel *_lock_note;
+    QLabel *_header_note;
+    QPushButton *_copy_simple;
+    // The highest trigger position the buffer allows, when below the usual.
+    int _position_cap = 0;
+    QSet<QWidget *> _wheel_guarded;
+    // What Clear all removed, for its Undo, by channel.
+    QMap<int, int> _cleared_triggers;
+    bool _clearing_all = false;
     QWidget *_summary_row;
     QLabel *_summary_label;
     QPushButton *_clear_all_button;
@@ -249,8 +309,17 @@ private:
     QLabel *_bus_target;
     QLabel *_bus_status;
     QLabel *_bus_hint;
+    QPushButton *_bus_add;
     QVector<trigger::DecoderBus> _buses;
     bool _applying_bus;
+    // The value last applied, confirmed in the status line until the value
+    // or what it applies to changes.
+    QString _bus_applied;
+    QString bus_applied_key() const;
+    // The advanced or serial readback's reserved height, and what it was
+    // measured for.
+    int _readback_height = 0;
+    QString _readback_key;
 
     QLabel *_position_label;
     PopupLineEdit *_position_spinBox;
@@ -259,9 +328,19 @@ private:
     QLabel *_stages_label;
     DsComboBox *stages_comboBox;
 
-    QTabWidget *_stage_tabWidget;
+    // The stage settings (one page per stage), framed with the grid under
+    // a "Stage n" title; the list picks the stage.
+    PageStack *_stage_pages;
+    QGroupBox *_stage_box;
+    QListWidget *_stage_list;
+    QLabel *_stage_then;
+    ChannelGrid *_stage_grid;
+    // The serial trigger's start, stop and clock conditions by channel,
+    // one at a time.
+    QTabBar *_serial_flag_tabs;
+    ChannelGrid *_serial_grid;
 
-    QVector <QGroupBox *> _stage_groupBox_list;
+    QVector <QWidget *> _stage_page_list;
     QVector <QLabel *> _pattern0_label_list;
     QVector <QLabel *> _pattern1_label_list;
     QVector <QLabel *>    _mu_label_list;
@@ -294,7 +373,6 @@ private:
     DsComboBox *_serial_bits_comboBox;
     QLabel *_serial_hex_label;
     PopupLineEdit *_serial_hex_lineEdit;
-    QCheckBox *_serial_hex_checkbox;
 
     QLabel *_data_bits_label;
     bool    _is_serial_val_setting;

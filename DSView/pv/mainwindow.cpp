@@ -328,7 +328,7 @@ namespace pv
         _logo_bar->setObjectName("logo_bar");
 
         // trigger dock
-        _trigger_dock = new QDockWidget(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger Setting..."), this);
+        _trigger_dock = new QDockWidget(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger settings"), this);
         _trigger_dock->setObjectName("trigger_dock");
         _trigger_dock->setFeatures(QDockWidget::DockWidgetMovable);
         _trigger_dock->setAllowedAreas(Qt::RightDockWidgetArea);
@@ -336,7 +336,7 @@ namespace pv
         _trigger_widget = new dock::TriggerDock(_trigger_dock, _session);        
         _trigger_dock->setWidget(_trigger_widget);
 
-        _dso_trigger_dock = new QDockWidget(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger Setting..."), this);
+        _dso_trigger_dock = new QDockWidget(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger settings"), this);
         _dso_trigger_dock->setObjectName("dso_trigger_dock");
         _dso_trigger_dock->setFeatures(QDockWidget::DockWidgetMovable);
         _dso_trigger_dock->setAllowedAreas(Qt::RightDockWidgetArea);
@@ -427,6 +427,13 @@ namespace pv
         connect(&_event, &EventObject::delay_prop_msg, this, &MainWindow::on_delay_prop_msg_request);
 
         connect(_trigger_widget, SIGNAL(trigger_changed()), _view, SLOT(header_updated()));
+        // The trigger dock's "Add a Parallel decoder": the decoder's options
+        // assign its channels; the dock then offers the bus.
+        connect(_trigger_widget, &dock::TriggerDock::add_parallel_decoder, this, [this]() {
+            std::list<pv::data::decode::Decoder*> sub_decoders;
+            _protocol_widget->add_protocol_by_id(QStringLiteral("parallel"), false, sub_decoders);
+            _trigger_widget->update_view();
+        });
 
         // view
         connect(_view, SIGNAL(cursor_update()), _measure_widget, SLOT(cursor_update()));
@@ -505,8 +512,8 @@ namespace pv
 
     void MainWindow::retranslateUi()
     {
-        _trigger_dock->setWindowTitle(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger Setting..."));
-        _dso_trigger_dock->setWindowTitle(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger Setting..."));
+        _trigger_dock->setWindowTitle(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger settings"));
+        _dso_trigger_dock->setWindowTitle(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_DOCK_TITLE), "Trigger settings"));
         _protocol_dock->setWindowTitle(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_PROTOCOL_DOCK_TITLE), "Decode Protocol"));
         _measure_dock->setWindowTitle(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_MEASURE_DOCK_TITLE), "Measurement"));
         _search_dock->setWindowTitle(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SEARCH_DOCK_TITLE), "Search..."));
@@ -2472,6 +2479,13 @@ namespace pv
                 prgRate(0);
                 _view->repeat_unshow();
                 _view->on_state_changed(true);                 
+                break;
+            }
+            case DSV_MSG_END_COLLECT_WORK_PREV:
+            {
+                // A stopped capture: the trigger dock unlocks at once, whatever
+                // follows.
+                _trigger_widget->update_view();
                 break;
             }
             case DSV_MSG_END_COLLECT_WORK:

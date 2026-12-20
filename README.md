@@ -23,9 +23,17 @@ includes the Qt 6 port and the UI and driver improvements from
   Serial as three choices, so the trigger type no longer depends on which tab
   is showing. Types the device can't use are disabled, with the reason below
   them. With the channel headers focused (Tab), Up and Down choose a channel,
-  and R, F, 1, 0 and C set its trigger: rising edge, falling edge, high, low,
-  or rising or falling edge. X clears it. For the simple trigger, the dock lists the
-  channels it fires on, with **Clear all**.
+  and R, 1, F, 0 and C set its trigger: rising edge, high, falling edge, low,
+  or rising or falling edge. X clears it. These conditions are the simple
+  trigger's; the advanced and serial pages say so while any are set, and
+  **Copy to stage 1** turns them into the first stage's pattern. The dock
+  says in words what the trigger fires on: for the simple trigger its
+  conditions, edges first and a Parallel decoder bus as its hex value, with
+  **Clear all**; for the advanced trigger each stage, in a list that also
+  picks the stage to edit; for the serial trigger what it reads and the value
+  it waits for. The advanced and serial triggers' conditions can be set per
+  channel, by name, with the same edge and level buttons as on the channel
+  headers, or typed as codes.
 - **Search:** find events and states in the captured data with conditions on
   what happens before, after or during them: bus values in hex or binary with
   don't-care bits and edges, comparisons and ranges, pulse widths, absence of

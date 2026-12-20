@@ -153,7 +153,11 @@ int Trace::get_headerHeight()
 
 void Trace::set_name(QString name)
 {
+	// The trigger dock names its rows after the channels.
+	const bool changed = name != _name;
 	_name = name;
+	if (changed)
+		text_changed();
 }
 
 int Trace::get_index()

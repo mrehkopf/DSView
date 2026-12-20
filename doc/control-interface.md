@@ -198,14 +198,14 @@ A pattern is an object of channel and condition, such as
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `pattern0`, `pattern1` | `{}` | Two patterns |
-| `negate0`, `negate1` | `false` | Match when the pattern doesn't hold (`!=` in the GUI) |
+| `pattern0`, `pattern1` | `{}` | Two patterns (Pattern 1 and Pattern 2 in the GUI) |
+| `negate0`, `negate1` | `false` | Match when the pattern doesn't hold ("doesn't match" in the GUI) |
 | `logic` | `and` | How the two patterns combine: `and` or `or` |
 | `count` | 1 | How many matches the stage needs |
 | `contiguous` | `false` | The matches must be on consecutive samples |
 
 - **`serial`:** can be selected with `mode`, but its settings can only be
-  changed on DSView's Serial Trigger page so far. `trigger.get` reports them.
+  changed on DSView's serial trigger page so far. `trigger.get` reports them.
   It doesn't use the stages' patterns, logic or count.
 
 Without `mode`, `channels` selects the simple trigger and `stages` the advanced
