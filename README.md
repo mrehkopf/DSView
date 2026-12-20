@@ -118,10 +118,7 @@ Applications, delete it first.
 ln -sfn "$(brew --prefix)/opt/dsview/DSView.app" /Applications/DSView.app
 ```
 
-The link keeps pointing at the current version after `brew upgrade`, and Finder
-and the Dock open it, but Spotlight may not list it. A copy
-(`cp -R "$(brew --prefix)/opt/dsview/DSView.app" /Applications/`) shows up in
-Spotlight too, but has to be made again after each upgrade.
+The link keeps pointing at the current version after `brew upgrade`.
 
 The disk image's DSView is not signed with an Apple Developer ID, which takes a
 paid Apple membership, so macOS won't open a downloaded copy until you allow it.
