@@ -35,7 +35,11 @@ includes the Qt 6 port and the UI and driver improvements from
   matches no sample); for the serial trigger what it reads and the value it
   waits for. The advanced and serial triggers' conditions can be set per
   channel, by name, with the same edge and level buttons as on the channel
-  headers, or typed as codes.
+  headers, or typed as codes. A stage whose matches must come in a row shows
+  how long they last at the sample rate of the next capture (**Duration**),
+  and a time typed there, such as 2.5 µs, sets the counter, rounded up to
+  whole samples. The counter stays when the sample rate changes, so the
+  duration follows the rate.
 - **Search:** find events and states in the captured data with conditions on
   what happens before, after or during them: bus values in hex or binary with
   don't-care bits and edges, comparisons and ranges, pulse widths, absence of
