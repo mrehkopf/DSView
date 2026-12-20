@@ -97,8 +97,8 @@ void Header::retranslateUi()
 {
     setAccessibleName(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_NAME), "Channels"));
     setAccessibleDescription(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_KEYS),
-        "Up and Down choose a channel. Set its trigger with R (rising edge), F (falling edge), "
-        "1 (high), 0 (low) or C (rising or falling edge); X clears it."));
+        "Up and Down choose a channel. Set its trigger with R (rising edge), 1 (high), "
+        "F (falling edge), 0 (low) or C (rising or falling edge); X clears it."));
     update();
 }
 
@@ -279,8 +279,32 @@ void Header::keyPressEvent(QKeyEvent *event)
 
     _key_channel = signals_[pos]->get_index();
     ensure_visible(signals_[pos]);
+    update_accessible_name();
     update();
     event->accept();
+}
+
+void Header::update_accessible_name()
+{
+    // Screen readers announce the focused widget's name when it changes: the
+    // channel the keys act on and its trigger, "/WR, trigger: Falling edge".
+    QString name = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_NAME), "Channels");
+    if (LogicSignal *s = keyboard_signal(keyboard_signals())) {
+        const QStringList legend = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_NOTE_LABEL),
+            "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising or falling edge"))
+            .split(QLatin1Char('\n'));
+        const int trig = s->get_trig();
+        const int line = trig == LogicSignal::POSTRIG ? 3 : trig == LogicSignal::HIGTRIG ? 2 :
+                         trig == LogicSignal::NEGTRIG ? 4 : trig == LogicSignal::LOWTRIG ? 1 :
+                         trig == LogicSignal::EDGTRIG ? 5 : 0;
+        QString meaning = line < legend.size() ? legend.at(line) : QString();
+        meaning = meaning.mid(meaning.indexOf(QLatin1Char(':')) + 1).trimmed();
+        name = s->trigger_options_enabled() ?
+            QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_CHANNEL), "%1, trigger: %2")).arg(s->get_name(), meaning) :
+            QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_CHANNEL_NO_TRIGGER), "%1, can't trigger")).arg(s->get_name());
+    }
+    if (name != accessibleName())
+        setAccessibleName(name);
 }
 
 bool Header::event(QEvent *event)
@@ -292,7 +316,7 @@ bool Header::event(QEvent *event)
     // legend wording ("R: Rising edge").
     const auto help = static_cast<QHelpEvent *>(event);
     const QStringList legend = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_NOTE_LABEL),
-        "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising/Falling edge"))
+        "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising or falling edge"))
         .split(QLatin1Char('\n'));
     const struct { LogicSignal::LogicSetRegions region; int line; } glyphs[] = {
         {LogicSignal::POSTRIG, 3}, {LogicSignal::HIGTRIG, 2}, {LogicSignal::NEGTRIG, 4},
@@ -302,7 +326,9 @@ bool Header::event(QEvent *event)
         for (const auto &g : glyphs) {
             if (g.line < legend.size() &&
                 s->get_rect(g.region, s->get_y(), width()).contains(help->pos())) {
-                QToolTip::showText(help->globalPos(), legend.at(g.line), this);
+                // A secondary analyzer's buttons are greyed: say why.
+                QToolTip::showText(help->globalPos(), s->trigger_options_enabled() ? legend.at(g.line) :
+                    QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_HEADER_NO_TRIGGER), "Only A1, the master analyzer, can trigger.")), this);
                 return true;
             }
         }
@@ -324,6 +350,7 @@ void Header::focusInEvent(QFocusEvent *event)
             }
         }
     }
+    update_accessible_name();
     update();
     QWidget::focusInEvent(event);
 }

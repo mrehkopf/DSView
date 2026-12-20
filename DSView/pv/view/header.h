@@ -72,6 +72,7 @@ private:
     // The logic channels, top to bottom, and the one the keyboard acts on.
     std::vector<LogicSignal*> keyboard_signals();
     LogicSignal *keyboard_signal(const std::vector<LogicSignal*> &signals_);
+    void update_accessible_name();
     void ensure_visible(LogicSignal *signal);
 
     void changeName(QMouseEvent *event);

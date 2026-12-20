@@ -39,6 +39,14 @@
 #include <QScrollBar>
 #include <QTabBar>
 #include <QStackedLayout>
+#include <functional>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QToolTip>
+#include <QListWidget>
+#include <QStyledItemDelegate>
+#include <QAbstractButton>
+#include <QTimer>
 #include <math.h>
 #include <algorithm>
 #include <libsigrok.h>
@@ -59,6 +67,8 @@
 #include "../data/decode/annotationrestable.h"
 #include "../appcontrol.h"
 #include "../ui/fn.h"
+#include "../logicstackingconfig.h"
+#include "../view/ruler.h"
 
 namespace pv {
 namespace dock {
@@ -67,6 +77,19 @@ namespace {
 QString bus_text(const char *key, const char *fallback)
 {
     return QString::fromUtf8(L_S(STR_PAGE_DLG, key, fallback));
+}
+
+// A bus value as the editor shows it: 0x and a digit for every 4 bits.
+// A format whose spaces don't break a line ("A = 0xFF33", "Stage 2").
+QString unbroken(QString format)
+{
+    return format.replace(QLatin1Char(' '), QChar(0x00A0));
+}
+
+QString bus_hex(quint64 value, int bits)
+{
+    return QStringLiteral("0x") + QString::number(value, 16).toUpper()
+        .rightJustified((bits + 3) / 4, QLatin1Char('0'));
 }
 
 const QString AllDontCare = QStringLiteral("X X X X X X X X X X X X X X X X");
@@ -133,35 +156,460 @@ private:
     }
 };
 
-// The stages. With its tab bar hidden (a single stage) the stage editor
-// fills the tab widget, but QTabWidget still asks for 10px more height than
-// it gives it, which showed as empty room under the last row. The widths
-// stay QTabWidget's, so the dock keeps its width whatever the stage count.
-class StageTabs : public QTabWidget
+// One pattern's condition for one channel: the channel header's five
+// buttons (rising edge, high, falling edge, low, either edge) as one
+// focusable widget, none selected meaning don't care. R, 1, F, 0, C and X set
+// it as on the channel headers, and the arrow keys move between cells.
+class CodeCell : public QWidget
 {
 public:
-    explicit StageTabs(QWidget *parent) : QTabWidget(parent) {}
-    QSize sizeHint() const override { return fit(QTabWidget::sizeHint(), &QWidget::sizeHint); }
-    QSize minimumSizeHint() const override
+    explicit CodeCell(QWidget *parent) : QWidget(parent)
     {
-        return fit(QTabWidget::minimumSizeHint(), &QWidget::minimumSizeHint);
+        setFocusPolicy(Qt::ClickFocus);
+        setMouseTracking(true);
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
-    int heightForWidth(int width) const override
+    // The codes of the five buttons, in the channel header's order.
+    static QString codes() { return QStringLiteral("R1F0C"); }
+
+    QChar code() const { return _code; }
+    void set_code(QChar code)
     {
-        const int page = bare() ? currentWidget()->heightForWidth(width) : -1;
-        return page >= 0 ? page : QTabWidget::heightForWidth(width);
+        if (code == _code)
+            return;
+        _code = code;
+        update();
+        update_name();
+    }
+    // The row's and column's names and the legend lines ("R: Rising edge"),
+    // for the accessible name and the tooltips.
+    void set_names(const QString &row, const QString &column, const QStringList &legend)
+    {
+        _row = row;
+        _column = column;
+        _legend = legend;
+        update_name();
+    }
+
+    std::function<void(QChar)> on_set;
+    std::function<void(int, int)> on_move;
+
+    QSize sizeHint() const override
+    {
+        const int b = box();
+        return QSize(5 * b + 4 * Gap + 2 * Margin, b + 2 * Margin);
+    }
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QPalette pal = palette();
+        const bool enabled = isEnabled();
+        const QColor text = pal.color(enabled ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
+        const QColor accent = pal.color(QPalette::Active, QPalette::Highlight);
+        QColor edge = text;
+        edge.setAlphaF(0.35);
+        const double scale = box() / 20.0;
+        static const int types[] = {view::LogicSignal::POSTRIG, view::LogicSignal::HIGTRIG,
+            view::LogicSignal::NEGTRIG, view::LogicSignal::LOWTRIG, view::LogicSignal::EDGTRIG};
+        for (int i = 0; i < 5; i++) {
+            const QRectF r = box_rect(i);
+            const bool selected = _code == codes().at(i);
+            p.setPen(QPen(enabled && i == _hover ? accent : edge, 1));
+            p.setBrush(selected ? (enabled ? accent : edge) : QBrush(Qt::NoBrush));
+            p.drawRoundedRect(r, 2, 2);
+            p.setPen(QPen(selected ? pal.color(QPalette::Active, QPalette::HighlightedText) : text,
+                          std::max(1.5, 2 * scale)));
+            view::LogicSignal::paint_trigger_glyph(p, r, types[i], scale);
+        }
+        if (hasFocus()) {
+            p.setPen(QPen(accent, 2));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 3, 3);
+        }
+    }
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        const int i = hit(event->pos());
+        if (event->button() != Qt::LeftButton || i < 0 || !on_set)
+            return QWidget::mousePressEvent(event);
+        setFocus(Qt::MouseFocusReason);
+        // The selected button again clears it, as on the channel headers.
+        const QChar code = codes().at(i);
+        on_set(_code == code ? QLatin1Char('X') : code);
+    }
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        const int i = hit(event->pos());
+        if (i != _hover) {
+            _hover = i;
+            update();
+        }
+    }
+    void leaveEvent(QEvent *) override
+    {
+        _hover = -1;
+        update();
+    }
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        const QString key = event->text().toUpper();
+        if (key.size() == 1 && QStringLiteral("R1F0CX").contains(key.at(0)) && on_set) {
+            on_set(key.at(0));
+            return;
+        }
+        if (on_move) {
+            switch (event->key()) {
+            case Qt::Key_Left: on_move(0, -1); return;
+            case Qt::Key_Right: on_move(0, 1); return;
+            case Qt::Key_Up: on_move(-1, 0); return;
+            case Qt::Key_Down: on_move(1, 0); return;
+            default: break;
+            }
+        }
+        QWidget::keyPressEvent(event);
+    }
+    void focusInEvent(QFocusEvent *event) override
+    {
+        update();
+        // The arrow keys move through up to 32 rows: keep the cell in view.
+        for (QWidget *p = parentWidget(); p; p = p->parentWidget()) {
+            if (auto area = qobject_cast<QScrollArea *>(p)) {
+                area->ensureWidgetVisible(this, 0, height());
+                break;
+            }
+        }
+        QWidget::focusInEvent(event);
+    }
+    void focusOutEvent(QFocusEvent *event) override
+    {
+        update();
+        QWidget::focusOutEvent(event);
+    }
+    bool event(QEvent *event) override
+    {
+        // Each button's tooltip is its legend line, "R: Rising edge".
+        if (event->type() == QEvent::ToolTip) {
+            const auto help = static_cast<QHelpEvent *>(event);
+            const int i = hit(help->pos());
+            const QString line = i >= 0 ? legend_line(codes().at(i)) : QString();
+            if (line.isEmpty())
+                QToolTip::hideText();
+            else
+                QToolTip::showText(help->globalPos(), line, this);
+            return true;
+        }
+        return QWidget::event(event);
     }
 
 private:
-    bool bare() const { return tabBar()->isHidden() && currentWidget(); }
-    QSize fit(QSize size, QSize (QWidget::*hint)() const) const
+    static const int Gap = 2;
+    static const int Margin = 3;
+    // The channel header's 20px boxes at the default font size (12pt),
+    // scaled with the Font size, not the line height (which some fonts
+    // make far taller).
+    int box() const { return std::max(16, qRound(20.0 * QFontInfo(font()).pointSizeF() / 12.0)); }
+    QRectF box_rect(int i) const
     {
-        if (bare())
-            size.setHeight((currentWidget()->*hint)().height());
-        return size;
+        const int b = box();
+        return QRectF(Margin + i * (b + Gap) + 0.5, Margin + 0.5, b - 1, b - 1);
+    }
+    int hit(const QPoint &pos) const
+    {
+        for (int i = 0; i < 5; i++) {
+            if (box_rect(i).adjusted(-1, -Margin, Gap, Margin).contains(pos))
+                return i;
+        }
+        return -1;
+    }
+    QString legend_line(QChar code) const
+    {
+        const int line = QStringLiteral("X01RFC").indexOf(code);
+        return line >= 0 && line < _legend.size() ? _legend.at(line) : QString();
+    }
+    void update_name()
+    {
+        QString letter, meaning;
+        split_legend_line(legend_line(_code), letter, meaning);
+        setAccessibleName(_column.isEmpty() ?
+            bus_text("IDS_DLG_ACC_CELL1", "%1: %2").arg(_row, meaning) :
+            bus_text("IDS_DLG_ACC_CELL", "%1, %2: %3").arg(_row, _column, meaning));
+    }
+
+    QChar _code = QLatin1Char('X');
+    int _hover = -1;
+    QString _row;
+    QString _column;
+    QStringList _legend;
+};
+
+// A channel's name that gives way to the conditions beside it, shortened
+// with an ellipsis and complete in its tooltip.
+// The stage list's rows. Painted without the hover state: the themes'
+// hover border took 2px from a row's text, which rewrapped lines near the
+// edge under the pointer, and in Light and Frappe a hovered selected row
+// lost its selection colours and with them its text. The selection marks
+// the stage being edited. The text stays clear of a strip at the right,
+// where the row's + and x buttons sit; the row's background runs under it.
+class StageRowDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    int reserve = 0;
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem plain(option);
+        plain.state &= ~QStyle::State_MouseOver;
+        const QWidget *widget = option.widget;
+        QStyle *style = widget ? widget->style() : QApplication::style();
+        style->drawPrimitive(QStyle::PE_PanelItemViewItem, &plain, painter, widget);
+        plain.rect.setRight(plain.rect.right() - reserve);
+        QStyledItemDelegate::paint(painter, plain, index);
+    }
+};
+
+// A stage row's + (add a stage after it) or x (remove it): a box like the
+// channel grid's buttons, in the dock's colours (colors), filled so it reads
+// on a selected row too.
+class StageButton : public QAbstractButton
+{
+public:
+    StageButton(bool add, QWidget *colors, QWidget *parent) :
+        QAbstractButton(parent), _add(add), _colors(colors)
+    {
+        // The list keeps the focus; its Insert and Delete keys do the same.
+        setFocusPolicy(Qt::NoFocus);
+    }
+    int box() const { return std::max(16, qRound(20.0 * QFontInfo(font()).pointSizeF() / 12.0)); }
+    QSize sizeHint() const override { return QSize(box(), box()); }
+
+protected:
+    void enterEvent(QEnterEvent *event) override
+    {
+        update();
+        QAbstractButton::enterEvent(event);
+    }
+    void leaveEvent(QEvent *event) override
+    {
+        update();
+        QAbstractButton::leaveEvent(event);
+    }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QPalette pal = _colors->palette();
+        const bool enabled = isEnabled();
+        const bool down = enabled && isDown();
+        const QColor text = pal.color(enabled ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
+        const QColor accent = pal.color(QPalette::Active, QPalette::Highlight);
+        QColor edge = text;
+        edge.setAlphaF(0.35);
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        p.setPen(QPen(enabled && (underMouse() || down) ? accent : edge, 1));
+        p.setBrush(down ? accent : pal.color(QPalette::Active, QPalette::Window));
+        p.drawRoundedRect(r, 2, 2);
+        p.setPen(QPen(down ? pal.color(QPalette::Active, QPalette::HighlightedText) : text,
+                      std::max(1.5, 2 * box() / 20.0), Qt::SolidLine, Qt::RoundCap));
+        const QPointF c = r.center();
+        const double a = r.width() * (_add ? 0.26 : 0.19);
+        if (_add) {
+            p.drawLine(c - QPointF(a, 0), c + QPointF(a, 0));
+            p.drawLine(c - QPointF(0, a), c + QPointF(0, a));
+        } else {
+            p.drawLine(c - QPointF(a, a), c + QPointF(a, a));
+            p.drawLine(c + QPointF(-a, a), c + QPointF(a, -a));
+        }
+    }
+
+private:
+    bool _add;
+    QWidget *_colors;
+};
+
+class ElidedLabel : public QLabel
+{
+public:
+    explicit ElidedLabel(QWidget *parent) : QLabel(parent)
+    {
+    }
+    QSize minimumSizeHint() const override
+    {
+        // About five characters of the name stay readable.
+        return QSize(5 * fontMetrics().averageCharWidth() + fontMetrics().horizontalAdvance(QChar(0x2026)),
+                     QLabel::minimumSizeHint().height());
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        const QRect r = contentsRect();
+        const QString shown = fontMetrics().elidedText(text(), Qt::ElideRight, r.width());
+        setToolTip(shown == text() ? QString() : text());
+        style()->drawItemText(&p, r, Qt::AlignLeft | Qt::AlignVCenter, palette(), isEnabled(), shown, foregroundRole());
     }
 };
 }
+
+// Conditions by channel: a row per channel, named as on the channel
+// headers, and a CodeCell per pattern. Only one cell takes Tab, so the
+// grid is one stop; the arrow keys move within it.
+class ChannelGrid : public QWidget
+{
+public:
+    explicit ChannelGrid(QWidget *parent) : QWidget(parent), _layout(new QGridLayout(this))
+    {
+        _layout->setContentsMargins(0, 0, 0, 0);
+        _layout->setHorizontalSpacing(8);
+        _layout->setVerticalSpacing(1);
+    }
+
+    std::function<void(int column, int channel, QChar code)> on_set;
+
+    void set_titles(const QStringList &titles)
+    {
+        if (titles == _titles)
+            return;
+        const bool rebuild = titles.size() != _titles.size();
+        _titles = titles;
+        if (rebuild)
+            build();
+        else
+            relabel();
+    }
+    void set_rows(const QVector<int> &channels, const QMap<int, QString> &names, const QStringList &legend)
+    {
+        _names = names;
+        _legend = legend;
+        if (channels != _channels) {
+            _channels = channels;
+            build();
+        } else {
+            relabel();
+        }
+    }
+    // Missing channels are don't care.
+    void set_codes(int column, const trigger::ChannelPattern &pattern)
+    {
+        for (int row = 0; row < _cells.size(); row++) {
+            if (column < _cells.at(row).size())
+                _cells.at(row).at(column)->set_code(pattern.value(_channels.at(row), QLatin1Char('X')));
+        }
+    }
+    // Row by row, for the dock's Tab order.
+    QList<QWidget *> cells() const
+    {
+        QList<QWidget *> list;
+        for (const auto &row : _cells) {
+            for (auto cell : row)
+                list << cell;
+        }
+        return list;
+    }
+    bool isEmpty() const { return _channels.isEmpty(); }
+    // What a column without a title edits, for the cells' spoken names
+    // (the serial condition the switch shows).
+    void set_column_name(const QString &name)
+    {
+        if (name == _column_name)
+            return;
+        _column_name = name;
+        relabel();
+    }
+
+private:
+    void build()
+    {
+        while (QLayoutItem *item = _layout->takeAt(0)) {
+            if (QWidget *w = item->widget()) {
+                w->hide();
+                w->deleteLater();
+            }
+            delete item;
+        }
+        _headers.clear();
+        _labels.clear();
+        _cells.clear();
+        const int first = _titles.isEmpty() ? 0 : 1;
+        for (int column = 0; column < _titles.size(); column++) {
+            auto header = new QLabel(this);
+            header->setAlignment(Qt::AlignCenter);
+            _layout->addWidget(header, 0, column + 1);
+            _headers << header;
+        }
+        const int columns = std::max(1, (int)_titles.size());
+        // The names take what they need (shortened when the dock is
+        // narrow); spare room goes after the buttons, so a name stays near
+        // its conditions.
+        for (int column = 0; column <= 3; column++)
+            _layout->setColumnStretch(column, column == columns + 1 ? 1 : 0);
+        // An empty column takes no room; the spacer gives it some.
+        _layout->addItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Minimum), 0, columns + 1);
+        for (int row = 0; row < _channels.size(); row++) {
+            auto label = new ElidedLabel(this);
+            _layout->addWidget(label, row + first, 0);
+            _labels << label;
+            QVector<CodeCell *> cells;
+            for (int column = 0; column < columns; column++) {
+                auto cell = new CodeCell(this);
+                const int channel = _channels.at(row);
+                cell->on_set = [this, column, channel](QChar code) {
+                    if (on_set)
+                        on_set(column, channel, code);
+                };
+                cell->on_move = [this, row, column](int down, int right) { move_focus(row + down, column + right); };
+                _layout->addWidget(cell, row + first, column + 1);
+                cells << cell;
+            }
+            _cells << cells;
+        }
+        _current_row = _current_column = 0;
+        move_focus(0, 0, false);
+        relabel();
+    }
+    void relabel()
+    {
+        for (int column = 0; column < _headers.size() && column < _titles.size(); column++)
+            _headers.at(column)->setText(_titles.at(column));
+        for (int row = 0; row < _labels.size(); row++) {
+            const QString name = _names.value(_channels.at(row), QString::number(_channels.at(row)));
+            _labels.at(row)->setText(name);
+            for (int column = 0; column < _cells.at(row).size(); column++)
+                _cells.at(row).at(column)->set_names(name, column < _titles.size() ? _titles.at(column) : _column_name, _legend);
+        }
+    }
+    void move_focus(int row, int column, bool focus = true)
+    {
+        if (_cells.isEmpty())
+            return;
+        row = std::max(0, std::min(row, (int)_cells.size() - 1));
+        column = std::max(0, std::min(column, (int)_cells.at(row).size() - 1));
+        if (_current_row < _cells.size() && _current_column < _cells.at(_current_row).size())
+            _cells.at(_current_row).at(_current_column)->setFocusPolicy(Qt::ClickFocus);
+        _current_row = row;
+        _current_column = column;
+        CodeCell *cell = _cells.at(row).at(column);
+        cell->setFocusPolicy(Qt::StrongFocus);
+        if (focus)
+            cell->setFocus(Qt::OtherFocusReason);
+    }
+
+    QGridLayout *_layout;
+    QStringList _titles;
+    QVector<int> _channels;
+    QMap<int, QString> _names;
+    QStringList _legend;
+    QString _column_name;
+    QVector<QLabel *> _headers;
+    QVector<QLabel *> _labels;
+    QVector<QVector<CodeCell *>> _cells;
+    int _current_row = 0;
+    int _current_column = 0;
+};
 
 class PageStack : public QWidget
 {
@@ -176,6 +624,8 @@ public:
     void removeWidget(QWidget *page) { _layout->removeWidget(page); }
     QWidget *widget(int index) const { return _layout->widget(index); }
     int count() const { return _layout->count(); }
+    int currentIndex() const { return _layout->currentIndex(); }
+    QWidget *currentWidget() const { return _layout->currentWidget(); }
     void setCurrentIndex(int index)
     {
         // The height follows the page.
@@ -191,6 +641,27 @@ private:
 const int TriggerDock::MinTrigPosition = 1;
 
 namespace {
+    // Field Error red, as in the search dialog.
+    const char *const ErrorFieldStyle = "QLineEdit { color: #e04848; }";
+    const char *const ErrorLabelStyle = "QLabel { color: #e04848; }";
+    // Marks the fields, boxes and sliders whose wheel scrolls the dock until
+    // they have the focus (guard_wheel()).
+    const char *const WheelGuardProperty = "dsvWheelGuard";
+}
+
+namespace {
+    // A label as part of a spoken name: "Start Flag: " -> "Start Flag"
+    // (Chinese labels end in a full-width colon).
+    QString spoken(const QString &label)
+    {
+        QString text = label.trimmed();
+        if (text.endsWith(QLatin1Char(':')) || text.endsWith(QChar(0xFF1A)))
+            text.chop(1);
+        return text.trimmed();
+    }
+}
+
+namespace {
     // The themes leave no gap between a check box and its text (radio
     // buttons get 5px); these two carry their own text.
     const QString CheckBoxGap = QStringLiteral("QCheckBox { spacing: 5px; }");
@@ -200,8 +671,14 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     QScrollArea(parent),
     _session(session)
 {
+    // The scroll range changes once the layouts have settled after a
+    // readback changed height; that is when the anchor can be put back.
+    connect(verticalScrollBar(), &QScrollBar::rangeChanged, this, [this] {
+        QTimer::singleShot(0, this, &TriggerDock::restore_scroll_anchor);
+    });
     _bus_group = nullptr;
     _bus_hint = nullptr;
+    _bus_add = nullptr;
     _summary_row = nullptr;
     _measure_label = nullptr;
     _applying_bus = false;
@@ -217,7 +694,11 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
 
     _serial_hex_label = NULL;
     _serial_hex_lineEdit = NULL;
-    _serial_hex_checkbox = NULL;
+    _stage_pages = nullptr;
+    _stage_box = nullptr;
+    _stage_grid = nullptr;
+    _serial_grid = nullptr;
+    _serial_flag_tabs = nullptr;
     _is_serial_val_setting = false;
 
     _widget = new QWidget(this);
@@ -232,6 +713,52 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _mode_note = new QLabel(_widget);
     _mode_note->setWordWrap(true);
     _mode_note->hide();
+    _lock_note = new QLabel(_widget);
+    _lock_note->setWordWrap(true);
+    _lock_note->hide();
+    // The channel headers' conditions are the simple trigger's (the headers
+    // grey them out for the other types); Advanced offers to take them over.
+    _copy_simple = new QPushButton(_widget);
+    _copy_simple->hide();
+    connect(_copy_simple, &QPushButton::clicked, this, [this] {
+        if (_value0_lineEdit_list.isEmpty() || _session->is_working())
+            return;
+        write_pattern(_value0_lineEdit_list.at(0), ext32_field(_value0_ext32_lineEdit_list, 0),
+                      conditions_only(simple_pattern()));
+        select_stage(0);
+        update_summary();
+        emit trigger_changed();
+    });
+    // The stage list: each active stage in words; picking one edits it.
+    _stage_list = new QListWidget(_widget);
+    _stage_list->setWordWrap(true);
+    _stage_list->setResizeMode(QListView::Adjust);
+    _stage_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    _stage_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    _stage_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    // Its keys (Insert, Delete), and its viewport's size: the list's own
+    // Resize comes before it resizes the viewport the rows are measured in.
+    _stage_list->installEventFilter(this);
+    _stage_list->viewport()->installEventFilter(this);
+    _stage_delegate = new StageRowDelegate(_stage_list);
+    _stage_list->setItemDelegate(_stage_delegate);
+    // Each row's + and x, laid over its right end (fit_stage_list()).
+    for (int i = 0; i < TriggerStages; i++) {
+        auto add = new StageButton(true, _widget, _stage_list->viewport());
+        auto remove = new StageButton(false, _widget, _stage_list->viewport());
+        add->hide();
+        remove->hide();
+        connect(add, &QAbstractButton::clicked, this, [this, i] { insert_stage(i); });
+        connect(remove, &QAbstractButton::clicked, this, [this, i] { remove_stage(i); });
+        _stage_add_buttons.push_back(add);
+        _stage_remove_buttons.push_back(remove);
+    }
+    _stage_then = new QLabel(_widget);
+    _stage_then->setWordWrap(true);
+    connect(_stage_list, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0)
+            select_stage(row);
+    });
 
     // What the simple trigger fires on: its conditions live on the channel
     // headers, which may be scrolled out of view.
@@ -259,8 +786,12 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     _position_slider->setRange(MinTrigPosition, DS_MAX_TRIG_PERCENT);
     connect(_position_slider, SIGNAL(valueChanged(int)), _position_spinBox, SLOT(setValue(int)));
     connect(_position_spinBox, SIGNAL(valueChanged(int)), _position_slider, SLOT(setValue(int)));
+    connect(_position_slider, &QSlider::valueChanged, this, [this] { update_position_help(); });
     _position_label->setBuddy(_position_spinBox);
 
+    // The stage list's heading. The stage count box is never shown: the
+    // rows' + and x set the count, and the box keeps it, as the session
+    // file and the control interface read it.
     _stages_label = new QLabel(_widget);
     _stages_label->setDisabled(true);
     stages_comboBox = new DsComboBox(_widget);
@@ -270,7 +801,8 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     }
 
     stages_comboBox->setDisabled(true);
-    _stages_label->setBuddy(stages_comboBox);
+    stages_comboBox->hide();
+    _stages_label->setBuddy(_stage_list);
 
     // No tabs: the radio buttons choose the page, and tabs would let viewing
     // a page change the trigger type.
@@ -301,6 +833,8 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     modes_layout->addWidget(_adv_radioButton);
     modes_layout->addWidget(_serial_radioButton);
     modes_layout->addWidget(_mode_note);
+    modes_layout->addWidget(_lock_note);
+    modes_layout->addWidget(_copy_simple, 0, Qt::AlignLeft);
     QGridLayout *gLayout = new QGridLayout();
     gLayout->setVerticalSpacing(5);
     gLayout->addWidget(_summary_row, 0, 0, 1, 3);
@@ -309,15 +843,17 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     //tr
     gLayout->addWidget(new QLabel("%", _widget), 1, 2);
     gLayout->addWidget(_position_slider, 2, 0, 1, 3);
-    gLayout->addWidget(_stages_label, 3, 0);
-    gLayout->addWidget(stages_comboBox, 3, 1);
     gLayout->setColumnStretch(2, 1);
 
     layout->addLayout(modes_layout);
     layout->addSpacing(8);
     layout->addLayout(gLayout);
+    layout->addWidget(_stages_label);
+    layout->addWidget(_stage_list);
+    layout->addWidget(_stage_then);
     layout->addWidget(_bus_group);
     layout->addWidget(_bus_hint);
+    layout->addWidget(_bus_add, 0, Qt::AlignLeft);
     layout->addWidget(_adv_pages);
     layout->addStretch(1);
     _widget->setLayout(layout);
@@ -325,6 +861,7 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
     this->setWidget(_widget);
     _widget->setObjectName("triggerWidget");
 
+    guard_wheel();
     ADD_UI(this);
     update_mode_availability();
     update_mode_sections();
@@ -334,6 +871,11 @@ TriggerDock::TriggerDock(QWidget *parent, SigSession *session) :
 TriggerDock::~TriggerDock()
 {
     REMOVE_UI(this);
+    // Qt deletes the children after this destructor, when the members are
+    // gone, and some signal on the way (destroyed, a stack losing its page):
+    // none of that may reach the dock's slots and lambdas.
+    for (QObject *child : findChildren<QObject *>())
+        disconnect(child, nullptr, this, nullptr);
 }
 
 void TriggerDock::retranslateUi()
@@ -341,27 +883,57 @@ void TriggerDock::retranslateUi()
     if (_bus_group) {
         _bus_group->setTitle(bus_text("IDS_DLG_BUS_TITLE", "Parallel bus"));
         _bus_apply->setText(bus_text("IDS_DLG_BUS_APPLY", "Apply"));
-        _bus_clear->setText(bus_text("IDS_DLG_BUS_CLEAR", "Clear"));
+        // Names the state it sets, as the value field then shows it.
+        _bus_clear->setText(bus_text("IDS_DLG_BUS_CLEAR", "Don't care"));
         _bus_clear->setToolTip(bus_text("IDS_DLG_BUS_CLEAR_HELP", "Set this bus's data channels to don't care in the selected trigger pattern."));
         _bus_value->setToolTip(bus_text("IDS_DLG_BUS_VALUE_HELP", "Hex value (optional 0x prefix). Applying replaces data-channel triggers only."));
         _bus_value->setAccessibleName(bus_text("IDS_DLG_BUS_VALUE", "Bus hex value"));
-        _bus_pattern_combo->setItemText(0, bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"));
-        _bus_pattern_combo->setItemText(1, bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1"));
+        _bus_pattern_combo->setItemText(0, bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 1"));
+        _bus_pattern_combo->setItemText(1, bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 2"));
         _bus_hint->setText(bus_text("IDS_DLG_BUS_CONFIGURE", "Configure a Parallel decoder to enter a bus trigger value."));
+        _bus_add->setText(bus_text("IDS_DLG_BUS_ADD_DECODER", "Add a Parallel decoder..."));
         update_view();
     }
-    _simple_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SIMPLE_TRIGGER), "Simple Trigger"));
-    _adv_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ADVANCED_TRIGGER), "Advanced Trigger"));
-    _serial_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_TRIGGER), "Serial Trigger"));
-    _position_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIGGER_POSITION), "Trigger Position: "));
-    _stages_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TOTAL_TRIGGER_STAGES), "Total Trigger Stages: "));
-    _serial_start_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_START_FLAG), "Start Flag: "));
-    _serial_stop_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_STOP_FLAG), "Stop Flag: "));
-    _serial_edge_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CLOCK_FLAG), "Clock Flag: "));
-    _serial_data_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_CHANNEL), "Data Channel: "));
-    _serial_value_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_VALUE), "Data Value: "));
+    _simple_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SIMPLE_TRIGGER), "Simple trigger"));
+    _adv_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ADVANCED_TRIGGER), "Advanced trigger"));
+    _serial_radioButton->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_TRIGGER), "Serial trigger"));
+    // Not IDS_DLG_TRIGGER_POSITION: the oscilloscope trigger dock keeps that one.
+    _position_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_POSITION_LABEL), "Trigger position:"));
+    _stages_label->setText(bus_text("IDS_DLG_TRIG_STAGES_LIST", "Stages:"));
+    _serial_start_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_START_FLAG), "Start condition:"));
+    _serial_stop_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_STOP_FLAG), "Stop condition:"));
+    _serial_edge_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CLOCK_FLAG), "Clock edge:"));
+    _serial_data_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_CHANNEL), "Data channel:"));
+    _serial_value_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_VALUE), "Data value:"));
     _serial_hex_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_HEX), "Hex:"));
-    _serial_hex_checkbox->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_INPUT_AS_HEX), "Input in hex format"));
+    _serial_hex_lineEdit->setPlaceholderText(bus_text("IDS_DLG_BUS_CUSTOM", "Mixed"));
+    // The serial conditions' switch above their grid.
+    _serial_flag_tabs->setTabText(0, bus_text("IDS_DLG_SER_TAB_START", "Start"));
+    _serial_flag_tabs->setTabText(1, bus_text("IDS_DLG_SER_TAB_STOP", "Stop"));
+    _serial_flag_tabs->setTabText(2, bus_text("IDS_DLG_SER_TAB_CLOCK", "Clock"));
+    const QString matches = bus_text("IDS_DLG_TRIG_MATCHES", "matches");
+    const QString differs = bus_text("IDS_DLG_TRIG_DIFFERS", "doesn't match");
+    for (auto list : {&_inv0_comboBox_list, &_inv1_comboBox_list}) {
+        for (auto combo : *list) {
+            combo->setItemText(0, matches);
+            combo->setItemText(1, differs);
+        }
+    }
+    _stage_then->setText(bus_text("IDS_DLG_TRIG_THEN", "Then the trigger fires."));
+    _copy_simple->setText(bus_text("IDS_DLG_TRIG_COPY_SIMPLE", "Copy simple trigger to stage 1"));
+    _copy_simple->setToolTip(bus_text("IDS_DLG_TRIG_COPY_SIMPLE_HELP",
+        "Replaces stage 1's pattern 1 with the simple trigger's conditions, set beside the channel names."));
+    _stage_list->setAccessibleName(spoken(_stages_label->text()));
+    _stage_list->setAccessibleDescription(bus_text("IDS_DLG_TRIG_STAGE_KEYS",
+        "Insert adds a stage after the selected one, Delete removes it."));
+    for (int i = 0; i < _stage_add_buttons.size(); i++) {
+        const QString add = bus_text("IDS_DLG_TRIG_ADD_STAGE", "Add a stage after stage %1").arg(i + 1);
+        const QString remove = bus_text("IDS_DLG_TRIG_REMOVE_STAGE", "Remove stage %1").arg(i + 1);
+        _stage_add_buttons.at(i)->setToolTip(add);
+        _stage_add_buttons.at(i)->setAccessibleName(add);
+        _stage_remove_buttons.at(i)->setToolTip(remove);
+        _stage_remove_buttons.at(i)->setAccessibleName(remove);
+    }
 
     const QString legend = legend_lines().join(QLatin1Char('\n'));
     update_legends();
@@ -371,10 +943,10 @@ void TriggerDock::retranslateUi()
         for (auto field : {_serial_start_ext32_lineEdit, _serial_stop_ext32_lineEdit, _serial_edge_ext32_lineEdit})
             field->setToolTip(legend);
     }
-    _data_bits_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_BITS), "Data Bits: "));
+    _data_bits_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_DATA_BITS), "Data bits:"));
 
     const QString match_help = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_MATCH_HELP),
-        "==: the pattern matches when the channels show it. !=: when they don't.");
+        "Matches: the pattern matches when the channels show it. Doesn't match: when they don't.");
     const QString logic_help = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_LOGIC_HELP),
         "How the two patterns combine: both must match (And) or either one (Or).");
     for (auto combo : _inv0_comboBox_list)
@@ -396,47 +968,39 @@ void TriggerDock::retranslateUi()
             "The matches must be on consecutive samples, for example a level that lasts that many samples."));
 
     for (auto label : _count_exp_label_list)
-        label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_COUNTER_LABEL), "Counter: "));
+        label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_COUNTER_LABEL), "Counter:"));
 
     for (auto box : _contiguous_checkbox_list)
-        box->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CONTIGUOUS), "Contiguous"));
+        box->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CONTIGUOUS), "in a row"));
 
     _clear_all_button->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_CLEAR_ALL), "Clear all"));
     _clear_all_button->setToolTip(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_CLEAR_ALL_HELP),
         "Remove every channel's trigger condition."));
     update_summary();
     for (auto label : _pattern0_label_list)
-        label->setText(bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"));
+        label->setText(bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 1"));
     for (auto label : _pattern1_label_list)
-        label->setText(bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1"));
+        label->setText(bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 2"));
     update_accessible_names();
     update_mode_availability();
+    // The grids' column titles and the stage box's title.
+    update_grid_rows();
+    if (_stage_pages)
+        _stage_box->setTitle(QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_STAGE_TAB), "Stage %1")).arg(_stage_pages->currentIndex() + 1));
     update_min_width();
 }
 
-namespace {
-    // A label as part of a spoken name: "Start Flag: " -> "Start Flag"
-    // (Chinese labels end in a full-width colon).
-    QString spoken(const QString &label)
-    {
-        QString text = label.trimmed();
-        if (text.endsWith(QLatin1Char(':')) || text.endsWith(QChar(0xFF1A)))
-            text.chop(1);
-        return text.trimmed();
-    }
-}
 
 void TriggerDock::update_accessible_names()
 {
     const QString in_stage = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_STAGE), "Stage %1: %2");
-    const QString stage_tab = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_STAGE_TAB), "Stage %1");
     const QString channels = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_CHANNELS), "%1, channels %2 to %3");
     const QString match = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_MATCH), "%1, comparison");
     const QString logic = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_LOGIC), "How the patterns combine");
     const QString counter = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_COUNTER), "Counter");
-    const QString contiguous = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_CONTIGUOUS), "Contiguous");
-    const QString pattern[2] = {bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"),
-                                bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1")};
+    const QString contiguous = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_CONTIGUOUS), "matches in a row");
+    const QString pattern[2] = {bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 1"),
+                                bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 2")};
     const QString low_bits[2] = {QStringLiteral("15"), QStringLiteral("0")};
     const QString high_bits[2] = {QStringLiteral("31"), QStringLiteral("16")};
 
@@ -469,10 +1033,6 @@ void TriggerDock::update_accessible_names()
         name_combo(_inv1_comboBox_list, match.arg(pattern[1]));
         name(_contiguous_checkbox_list, contiguous);
         name(_count_spinBox_list, counter);
-#if QT_CONFIG(accessibility)
-        if (i < _stage_tabWidget->count())
-            _stage_tabWidget->tabBar()->setAccessibleTabName(i, stage_tab.arg(stage));
-#endif
     }
 
     // Serial flags: one label over one or (32 channels) two fields.
@@ -504,24 +1064,8 @@ void TriggerDock::update_accessible_names()
 
 void TriggerDock::reStyle()
 {
-    update_stage_tabs_style();
+    highlight_fields();
     update_min_width();
-}
-
-void TriggerDock::update_stage_tabs_style()
-{
-    // The themes pad a tab pane on the right, so the stage editor's frame
-    // ended short of the bus group's right above it, and shift it up 1px
-    // under its tab bar, which without the bar put the frame's top edge out
-    // of view. The System theme draws a frame of its own around the pane.
-    QString style;
-    if (!AppConfig::Instance().IsSystemStyle()) {
-        style = QStringLiteral("QTabWidget::pane { padding-right: 0px; }");
-        if (_stage_tabWidget->count() < 2)
-            style += QStringLiteral(" QTabWidget::pane:top { top: 0px; }");
-    }
-    if (_stage_tabWidget->styleSheet() != style)
-        _stage_tabWidget->setStyleSheet(style);
 }
 
 void TriggerDock::simple_trigger()
@@ -543,7 +1087,8 @@ void TriggerDock::update_mode_sections()
     const bool simple = _simple_radioButton->isChecked();
     const bool stages = _adv_radioButton->isChecked();
     _stages_label->setVisible(stages);
-    stages_comboBox->setVisible(stages);
+    _stage_list->setVisible(stages);
+    _stage_then->setVisible(stages);
     update_bus_visibility();
     _adv_pages->setVisible(!simple);
     update_summary();
@@ -570,7 +1115,9 @@ void TriggerDock::update_min_width()
     // UpdateFont() set the pattern fields' widths (Qt revalidates nested
     // layouts when a widget is shown), and would measure narrower than they
     // show.
-    for (QWidget *page : {_stage_tabWidget->currentWidget(), static_cast<QWidget *>(_serial_groupBox)}) {
+    for (QWidget *page : {_stage_pages->currentWidget(), static_cast<QWidget *>(_stage_grid),
+                          static_cast<QWidget *>(_stage_box), static_cast<QWidget *>(_serial_grid),
+                          static_cast<QWidget *>(_serial_groupBox)}) {
         if (page && page->layout())
             page->layout()->activate();
     }
@@ -600,6 +1147,7 @@ void TriggerDock::update_bus_visibility()
     const bool configured = !_buses.isEmpty();
     _bus_group->setVisible(used && configured);
     _bus_hint->setVisible(used && !configured);
+    _bus_add->setVisible(used && !configured);
 }
 
 void TriggerDock::update_bus_metrics()
@@ -607,8 +1155,11 @@ void TriggerDock::update_bus_metrics()
     if (!_bus_group)
         return;
     const QFontMetrics fm(_bus_group->font());
-    // The title sits on the frame; keep the first row clear of it.
+    // The title sits on the frame; keep the first row clear of it (the
+    // stage box's "Stage n" too).
     _bus_group->layout()->setContentsMargins(9, fm.height() + 4, 9, 9);
+    if (_stage_box)
+        _stage_box->layout()->setContentsMargins(9, fm.height() + 4, 9, 9);
     // Qt's own minimum for the value field is the font's widest glyph, over
     // 150px in some UI fonts, and beside German's longer button labels it
     // set the dock's width. No more than a 32-bit value needs.
@@ -623,17 +1174,19 @@ void TriggerDock::update_bus_metrics()
 
 QString TriggerDock::summary_sample() const
 {
-    // A bus value's summary, the usual long one: levels on the first three
-    // channels (the summary lists the lowest), and the rest.
+    // The usual long one: an edge, a bus value, a level, and how many more.
     const QStringList lines = legend_lines();
-    QString level;
-    for (int line : {1, 2}) {
-        QString code, meaning;
-        if (line < lines.size())
-            split_legend_line(lines.at(line), code, meaning);
-        if (meaning.size() > level.size())
-            level = meaning;
-    }
+    auto longest = [&](std::initializer_list<int> which) {
+        QString longest_meaning;
+        for (int line : which) {
+            QString code, meaning;
+            if (line < lines.size())
+                split_legend_line(lines.at(line), code, meaning);
+            if (meaning.size() > longest_meaning.size())
+                longest_meaning = meaning;
+        }
+        return longest_meaning;
+    };
     QVector<view::LogicSignal *> logic;
     for (auto signal : _session->get_signals()) {
         if (auto l = qobject_cast<view::LogicSignal *>(signal))
@@ -642,23 +1195,22 @@ QString TriggerDock::summary_sample() const
     std::sort(logic.begin(), logic.end(), [](view::LogicSignal *a, view::LogicSignal *b) {
         return a->get_index() < b->get_index();
     });
-    QStringList items;
-    for (int i = 0; i < 3; i++) {
-        const QString name = i < logic.size() ? logic.at(i)->get_name() : QString::number(i);
-        items.push_back(QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_ITEM), "%1: %2")).arg(name, level));
-    }
-    const QString list = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_MORE), "%1 and %2 more"))
-        .arg(items.join(QStringLiteral(", "))).arg(std::max(13, (int)logic.size() - 3));
-    return QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_SUMMARY), "Triggers on %1.")).arg(list);
+    auto name = [&](int i) { return i < logic.size() ? logic.at(i)->get_name() : QString::number(i); };
+    const QString item = bus_text("IDS_DLG_TRIG_ITEM", "%1: %2");
+    ConditionItems items;
+    items.edges.push_back(QString(item).arg(name(0), longest({3, 4, 5})));
+    items.levels.push_back(unbroken(bus_text("IDS_DLG_TRIG_BUS", "%1 = %2"))
+        .arg(_buses.isEmpty() ? QStringLiteral("A") : _buses.first().name, bus_hex(0xFFFFFFFF, 32)));
+    for (int i = 1; i < 16; i++)
+        items.levels.push_back(QString(item).arg(name(i), longest({1, 2})));
+    return bus_text("IDS_DLG_TRIG_SUMMARY", "Triggers on %1.").arg(conditions_phrase(items, false));
 }
 
 void TriggerDock::update_text_reserves()
 {
-    // The bus status and the trigger summary keep the lines their longer
-    // texts take at the dock's width, so a message appearing, or conditions
-    // being added, doesn't push the editors below down. (The warning about
-    // the secondary analyzers' channels, which only stacking shows, lists
-    // bits and may take more.)
+    // The trigger summary keeps the lines its longer texts take at the
+    // dock's width, so conditions being added don't push the editors below
+    // down; the bus status keeps one line.
     if (!_bus_group || !_summary_row || !_measure_label || !_widget->layout())
         return;
     // The labels' own widths once they are laid out (they follow the dock's
@@ -683,37 +1235,61 @@ void TriggerDock::update_text_reserves()
         return height;
     };
 
-    using trigger::BusValueError;
-    QStringList messages;
-    for (auto error : {BusValueError::EmptyBus, BusValueError::InvalidHex, BusValueError::OutOfRange,
-                       BusValueError::UnmappedBit, BusValueError::UnavailableChannel,
-                       BusValueError::ConflictingBits, BusValueError::NoTriggerChannel})
-        messages.push_back(bus_value_error(error));
-    messages << bus_text("IDS_DLG_BUS_ACQUIRING", "Bus trigger editing is unavailable during acquisition.")
-             << bus_text("IDS_DLG_BUS_TARGET", "Bus values apply to simple triggers and active stage patterns.")
-             << bus_text("IDS_DLG_BUS_CUSTOM_HELP", "Current bits contain edges or don't-care values. Enter hex to replace them with levels.")
-             << bus_text("IDS_DLG_BUS_EDGES", "Replaces %1 edge conditions on data channels with levels.").arg(16)
-             << bus_text("IDS_DLG_BUS_EDGES_ONE", "Replaces 1 edge condition on a data channel with a level.")
-             << bus_text("IDS_DLG_BUS_CHANGED", "The bus mapping changed. Check the decoder channels and try again.");
-    // On the rows: a minimum height on a wrapped label itself would make it
-    // ask for the width that fits its text into that height.
+    // Two lines: typing a value passes through short errors ("0x" isn't a
+    // value yet), which shouldn't move the rows below at every key. A
+    // longer message makes the row taller.
     auto bus_layout = qobject_cast<QGridLayout *>(_bus_group->layout());
-    const QMargins group_margins = bus_layout->contentsMargins();
-    const int status_width = width_of(_bus_status, content - group_margins.left() - group_margins.right());
-    bus_layout->setRowMinimumHeight(BusStatusRow, reserve_for(_bus_status, status_width, messages));
+    bus_layout->setRowMinimumHeight(BusStatusRow, 2 * QFontMetrics(_bus_status->font()).lineSpacing());
 
     const int summary_width = width_of(_summary_label,
         content - _clear_all_button->sizeHint().width() - _summary_row->layout()->spacing());
-    _summary_row->setMinimumHeight(reserve_for(_summary_label, summary_width, {summary_sample()}));
+    if (_simple_radioButton->isChecked()) {
+        // The long summary, or the empty state with its hint.
+        const QString empty = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_NONE), "No trigger: the capture starts at once."))
+            + QLatin1Char(' ') + bus_text("IDS_DLG_TRIG_NONE_HINT", "Set conditions with the buttons beside each channel name.");
+        _summary_row->setMinimumHeight(reserve_for(_summary_label, summary_width, {summary_sample(), empty}));
+    } else {
+        // The readback's lines, kept while typing so the editors below don't
+        // move back and forth; a new type, stage count or width starts over.
+        const QString key = QStringLiteral("%1|%2|%3").arg(_serial_radioButton->isChecked())
+            .arg(stages_comboBox->currentIndex()).arg(summary_width);
+        int height = reserve_for(_summary_label, summary_width, {_summary_label->text()});
+        if (key == _readback_key)
+            height = std::max(height, _readback_height);
+        _readback_key = key;
+        _readback_height = height;
+        _summary_row->setMinimumHeight(height);
+    }
 }
 
 bool TriggerDock::eventFilter(QObject *watched, QEvent *event)
 {
+    // Scrolling the dock over a field, box or slider scrolls the dock; the
+    // wheel changes the value only once it has the focus.
+    if (event->type() == QEvent::Wheel && watched->isWidgetType() &&
+        watched->property(WheelGuardProperty).toBool() &&
+        !static_cast<QWidget *>(watched)->hasFocus()) {
+        QCoreApplication::sendEvent(viewport(), event);
+        return true;
+    }
     // A new width for the summary or the status may change their lines. On
     // the first show their resize comes before they count as visible.
     if ((event->type() == QEvent::Resize || event->type() == QEvent::Show) &&
         (watched == _summary_label || watched == _bus_status))
         update_text_reserves();
+    if (event->type() == QEvent::Resize && _stage_list && watched == _stage_list->viewport())
+        fit_stage_list();
+    if (event->type() == QEvent::KeyPress && watched == _stage_list) {
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        if (key == Qt::Key_Insert || key == Qt::Key_Delete) {
+            const int row = _stage_list->currentRow();
+            if (key == Qt::Key_Insert)
+                insert_stage(row);
+            else
+                remove_stage(row);
+            return true;
+        }
+    }
     return QScrollArea::eventFilter(watched, event);
 }
 
@@ -806,30 +1382,163 @@ void TriggerDock::widget_enable(int index)
 
 void TriggerDock::update_stage_tabs()
 {
-    // The inactive stages' tabs are taken out rather than hidden: the bar
-    // then hides itself for a single stage, where a lone "1" tab had nothing
-    // to switch to, and takes no room while hidden. Stage i stays tab i.
+    // The stage being edited stays within the active stages; the list shows
+    // them (update_summary()).
     const int stages = std::max(1, std::min(stages_comboBox->currentText().toInt(),
-                                            (int)_stage_groupBox_list.size()));
-    if (_stage_tabWidget->count() == stages) {
-        update_stage_tabs_style();
+                                            (int)_stage_page_list.size()));
+    if (_stage_pages->currentIndex() >= stages)
+        select_stage(stages - 1);
+    update_summary();
+}
+
+void TriggerDock::insert_stage(int after)
+{
+    auto stages = control_trigger().stages;
+    if (stages.size() >= TriggerStages || after < 0 || after >= stages.size() || _session->is_working())
         return;
+    // The list keeps the focus, so it stays put (hold_scroll_anchor()) and
+    // its Insert and Delete keys go on working.
+    _stage_list->setFocus();
+    stages.insert(after + 1, ControlStage());
+    set_control_stages(stages);
+    select_stage(after + 1);
+}
+
+void TriggerDock::remove_stage(int stage)
+{
+    auto stages = control_trigger().stages;
+    if (stages.size() <= 1 || stage < 0 || stage >= stages.size() || _session->is_working())
+        return;
+    _stage_list->setFocus();
+    stages.remove(stage);
+    set_control_stages(stages);
+    select_stage(std::min(stage, (int)stages.size() - 1));
+}
+
+void TriggerDock::select_stage(int stage)
+{
+    if (!_stage_pages || stage < 0 || stage >= _stage_page_list.size())
+        return;
+    _stage_pages->setCurrentIndex(stage);
+    QString title = L_S(STR_PAGE_DLG, S_ID(IDS_DLG_ACC_STAGE_TAB), "Stage %1");
+    _stage_box->setTitle(title.arg(stage + 1));
+    if (_stage_list->currentRow() != stage && stage < _stage_list->count()) {
+        const QSignalBlocker blocker(_stage_list);
+        _stage_list->setCurrentRow(stage);
     }
-    const int current = _stage_tabWidget->currentIndex();
-    {
-        const QSignalBlocker blocker(_stage_tabWidget);
-        while (_stage_tabWidget->count() > stages)
-            _stage_tabWidget->removeTab(_stage_tabWidget->count() - 1);
-        while (_stage_tabWidget->count() < stages) {
-            const int i = _stage_tabWidget->count();
-            // Stages count from 1, as the stage count does.
-            _stage_tabWidget->addTab(_stage_groupBox_list.at(i), QString::number(i + 1));
+    refresh_grids();
+    update_bus_editor();
+}
+
+void TriggerDock::update_grid_rows()
+{
+    if (!_stage_grid)
+        return;
+    // The channels that can trigger, in channel order: enabled, on the
+    // master when stacking, and within the trigger's channel count.
+    QVector<int> channels = trigger_channels().values().toVector();
+    std::sort(channels.begin(), channels.end());
+    const QMap<int, QString> names = channel_names();
+    const QStringList legend = legend_lines();
+    _stage_grid->set_titles({bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 1"), bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 2")});
+    _stage_grid->set_rows(channels, names, legend);
+    _serial_grid->set_rows(channels, names, legend);
+    _serial_grid->setAccessibleName(_serial_flag_tabs->tabText(_serial_flag_tabs->currentIndex()));
+    // The data channel by number and name, "5: SDA".
+    for (int i = 0; i < _serial_data_comboBox->count(); i++) {
+        const QString name = names.value(i);
+        _serial_data_comboBox->setItemText(i, name.isEmpty() || name == QString::number(i) ? QString::number(i) :
+            bus_text("IDS_DLG_TRIG_ITEM", "%1: %2").arg(QString::number(i), name));
+    }
+    refresh_grids();
+    update_tab_order();
+}
+
+void TriggerDock::refresh_grids()
+{
+    if (!_stage_grid || !_serial_grid)
+        return;
+    auto pattern = [](PopupLineEdit *low, PopupLineEdit *high) {
+        auto p = trigger::decode_stage_pattern(low->text(), 0);
+        if (high) {
+            const auto upper = trigger::decode_stage_pattern(high->text(), 16);
+            for (auto it = upper.cbegin(); it != upper.cend(); ++it)
+                p.insert(it.key(), it.value());
         }
-        // A lowered stage count takes the stage being edited with it.
-        _stage_tabWidget->setCurrentIndex(std::max(0, std::min(current, stages - 1)));
+        return p;
+    };
+    const int stage = _stage_pages->currentIndex();
+    if (stage >= 0 && stage < _value0_lineEdit_list.size()) {
+        _stage_grid->set_codes(0, pattern(_value0_lineEdit_list.at(stage), ext32_field(_value0_ext32_lineEdit_list, stage)));
+        _stage_grid->set_codes(1, pattern(_value1_lineEdit_list.at(stage), ext32_field(_value1_ext32_lineEdit_list, stage)));
     }
-    update_stage_tabs_style();
-    update_accessible_names();
+    const int flag = _serial_flag_tabs->currentIndex();
+    _serial_grid->setAccessibleName(_serial_flag_tabs->tabText(flag));
+    _serial_grid->set_column_name(_serial_flag_tabs->tabText(flag));
+    if (flag == 0)
+        _serial_grid->set_codes(0, pattern(_serial_start_lineEdit, _serial_start_ext32_lineEdit));
+    else if (flag == 1)
+        _serial_grid->set_codes(0, pattern(_serial_stop_lineEdit, _serial_stop_ext32_lineEdit));
+    else
+        _serial_grid->set_codes(0, pattern(_serial_edge_lineEdit, _serial_edge_ext32_lineEdit));
+}
+
+void TriggerDock::fit_stage_list()
+{
+    // Each row as tall as its text wrapped at the list's width (QListView
+    // doesn't measure wrapped rows again when they change), and the list as
+    // tall as its rows.
+    const QFontMetrics fm(_stage_list->font());
+    // The themes' item padding and the text's margins.
+    const int pad = 6;
+    // The + and x at the right end, and a gap before them.
+    const int button = _stage_add_buttons.first()->sizeHint().width();
+    const int gap = 4;
+    const int reserve = 2 * button + gap + pad;
+    static_cast<StageRowDelegate *>(_stage_delegate)->reserve = reserve;
+    const int full = _stage_list->viewport()->width();
+    const int width = std::max(50, full - 2 * pad - reserve);
+    const int rows = _stage_list->count();
+    int height = 2 * _stage_list->frameWidth();
+    int top = 0;
+    for (int row = 0; row < rows; row++) {
+        QListWidgetItem *item = _stage_list->item(row);
+        const QRect text = fm.boundingRect(QRect(0, 0, width, 100000), Qt::TextWordWrap, item->text());
+        const QSize size(full - 2 * pad, std::max(text.height(), button) + 2 * pad);
+        if (item->sizeHint() != size)
+            item->setSizeHint(size);
+        // Level with the first line.
+        const int y = top + pad + (fm.lineSpacing() - button) / 2;
+        _stage_add_buttons.at(row)->move(full - pad - 2 * button - gap, y);
+        _stage_remove_buttons.at(row)->move(full - pad - button, y);
+        top += size.height();
+        height += size.height();
+    }
+    // No + at the limit of 16, no x on the last stage left.
+    for (int row = 0; row < _stage_add_buttons.size(); row++) {
+        _stage_add_buttons.at(row)->resize(button, button);
+        _stage_remove_buttons.at(row)->resize(button, button);
+        _stage_add_buttons.at(row)->setVisible(row < rows && rows < TriggerStages);
+        _stage_remove_buttons.at(row)->setVisible(row < rows && rows > 1);
+    }
+    if (_stage_list->height() != height)
+        _stage_list->setFixedHeight(height);
+}
+
+void TriggerDock::normalize_serial_value()
+{
+    const int bits = std::max(1, _serial_bits_comboBox->currentText().toInt());
+    QString text = _serial_value_lineEdit->text();
+    // Positions 2 apart; the last Data bits positions count.
+    for (int i = 0; i < TriggerProbes - bits; i++) {
+        const int at = 2 * i;
+        if (at < text.size() && text.at(at) != QLatin1Char('X'))
+            text[at] = QLatin1Char('X');
+    }
+    if (text != _serial_value_lineEdit->text()) {
+        _serial_value_lineEdit->setText(text);
+        lineEdit_highlight(_serial_value_lineEdit);
+    }
 }
 
 void TriggerDock::value_changed()
@@ -845,6 +1554,7 @@ void TriggerDock::value_changed()
         sc->setText(sc->text().toUpper());
         lineEdit_highlight(sc);
     }
+    update_summary();
 }
 
 void TriggerDock::device_updated()
@@ -876,6 +1586,7 @@ void TriggerDock::device_updated()
             
             _position_spinBox->setRange(MinTrigPosition, maxRange);
             _position_slider->setRange(MinTrigPosition, maxRange);
+            _position_cap = maxRange < DS_MAX_TRIG_PERCENT && !stream ? maxRange : 0;
 
             if (_session->get_device()->is_virtual() || stream) {
                 _simple_radioButton->setChecked(true);
@@ -885,6 +1596,18 @@ void TriggerDock::device_updated()
     }
 
     ret = _session->get_device()->get_config_int16(SR_CONF_TOTAL_CH_NUM, ch_num);
+    if (!ret && _session->get_device()->is_file()) {
+        // A capture file doesn't say how many channels its trigger had; its
+        // channels do (a 32-channel analyzer's go past 15). This runs before
+        // the file's trigger settings are restored.
+        int highest = -1;
+        for (auto signal : _session->get_signals()) {
+            if (signal->signal_type() == SR_CHANNEL_LOGIC)
+                highest = std::max(highest, signal->get_index());
+        }
+        ch_num = highest >= TriggerProbes ? 32 : TriggerProbes;
+        ret = highest >= 0;
+    }
     if (ret) { 
         if (ch_num != _cur_ch_num) {
             _cur_ch_num = ch_num;
@@ -894,7 +1617,6 @@ void TriggerDock::device_updated()
     }
 
     update_mode_availability();
-    this->setEnabled(_session->is_loop_mode() == false);
     update_view();
 }
 
@@ -954,7 +1676,7 @@ bool TriggerDock::commit_trigger()
                                                        comp_str.toLocal8Bit().data());
 
             //_serial_data_comboBox
-            const int data_channel = _serial_data_comboBox->currentText().toInt();
+            const int data_channel = _serial_data_comboBox->currentIndex();
             QString channel = "X X X X X X X X X X X X X X X X";
             QString channel_ext32 = "X X X X X X X X X X X X X X X X";
             if (_cur_ch_num == 32) {
@@ -1013,8 +1735,51 @@ bool TriggerDock::commit_trigger()
     }
 }
 
+void TriggerDock::update_position_help()
+{
+    // The share of the capture before the trigger, as a time at the current
+    // sample rate and duration; and, when the buffer limits it, that.
+    QString help = bus_text("IDS_DLG_TRIG_POSITION_HELP", "Share of the capture recorded before the trigger.");
+    const uint64_t rate = _session->cur_samplerate();
+    const uint64_t samples = _session->cur_samplelimits();
+    if (rate > 0 && samples > 0) {
+        const int64_t before = samples / 100 * _position_slider->value() + samples % 100 * _position_slider->value() / 100;
+        help += QLatin1Char('\n') + bus_text("IDS_DLG_TRIG_POSITION_TIME", "%1 % is %2 before the trigger.")
+            .arg(_position_slider->value()).arg(view::Ruler::format_real_time(before, rate, false));
+    }
+    if (_position_cap > 0)
+        help += QLatin1Char('\n') + bus_text("IDS_DLG_TRIG_POSITION_CAP",
+            "At this sample rate and duration the device's memory allows at most %1 %.").arg(_position_cap);
+    for (QWidget *w : {static_cast<QWidget *>(_position_label), static_cast<QWidget *>(_position_spinBox),
+                       static_cast<QWidget *>(_position_slider)})
+        w->setToolTip(help);
+}
+
+void TriggerDock::update_lock()
+{
+    // Start reads the trigger as set; the channel headers and the bus editor
+    // already stay as they are while a capture runs. Loop mode captures
+    // without a trigger.
+    QString reason;
+    if (_session->is_loop_mode())
+        reason = bus_text("IDS_DLG_TRIGGER_LOOP", "The trigger can't be set in loop mode.");
+    else if (_session->is_working())
+        reason = bus_text("IDS_DLG_TRIGGER_BUSY", "The trigger can't be changed while a capture runs.");
+    // The contents only, so the dock still scrolls to read the readback.
+    _widget->setEnabled(reason.isEmpty());
+    _lock_note->setText(reason);
+    _lock_note->setVisible(!reason.isEmpty());
+    // The note says why everything else is greyed out, so it keeps the
+    // normal text colour.
+    if (!reason.isEmpty())
+        _lock_note->setStyleSheet(QStringLiteral("QLabel:disabled { color: %1; }")
+            .arg(_widget->palette().color(QPalette::Active, QPalette::WindowText).name()));
+}
+
 void TriggerDock::update_view()
 {
+    update_lock();
+    update_position_help();
     const int selected = _bus_combo->currentIndex();
     const void *source = selected >= 0 && selected < _buses.size() ? _buses.at(selected).source : nullptr;
     _buses = trigger::parallel_decoder_buses(*_session);
@@ -1035,11 +1800,21 @@ void TriggerDock::update_view()
     update_min_width();
     for (auto signal : _session->get_signals()) {
         auto logic = qobject_cast<view::LogicSignal *>(signal);
-        if (logic)
+        if (logic) {
             connect(logic, SIGNAL(trigger_changed()), this, SLOT(on_simple_trigger_changed()), Qt::UniqueConnection);
+            connect(logic, SIGNAL(text_changed()), this, SLOT(on_channel_renamed()), Qt::UniqueConnection);
+        }
     }
+    update_grid_rows();
     update_summary();
     update_bus_editor();
+}
+
+void TriggerDock::on_channel_renamed()
+{
+    // The grids, the readbacks and the data channel list name the channels.
+    update_grid_rows();
+    update_summary();
 }
 
 void TriggerDock::setup_bus_editor()
@@ -1051,7 +1826,7 @@ void TriggerDock::setup_bus_editor()
     _bus_combo->setMinimumContentsLength(12);
     _bus_pattern_combo = new DsComboBox(_bus_group);
     _bus_pattern_combo->setObjectName("parallelBusPattern");
-    _bus_pattern_combo->addItems({bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"), bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1")});
+    _bus_pattern_combo->addItems({bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 1"), bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 2")});
     _bus_value = new QLineEdit(_bus_group);
     _bus_value->setObjectName("parallelBusValue");
     _bus_value->setAccessibleName(bus_text("IDS_DLG_BUS_VALUE", "Bus hex value"));
@@ -1072,6 +1847,10 @@ void TriggerDock::setup_bus_editor()
     _bus_hint->setObjectName("parallelBusHint");
     _bus_hint->setWordWrap(true);
     _bus_hint->setTextFormat(Qt::PlainText);
+    // Opens the Parallel decoder's options, where its channels are assigned.
+    _bus_add = new QPushButton(_widget);
+    _bus_add->setObjectName("parallelBusAdd");
+    connect(_bus_add, &QPushButton::clicked, this, &TriggerDock::add_parallel_decoder);
 
     auto layout = new QGridLayout(_bus_group);
     layout->addWidget(_bus_combo, 0, 0, 1, 3);
@@ -1114,7 +1893,7 @@ trigger::ChannelPattern TriggerDock::bus_target_pattern() const
 {
     if (_simple_radioButton->isChecked())
         return simple_pattern();
-    const int stage = _stage_tabWidget->currentIndex();
+    const int stage = _stage_pages->currentIndex();
     if (stage < 0 || stage >= _value0_lineEdit_list.size())
         return {};
     const bool second = _bus_pattern_combo->currentIndex() == 1;
@@ -1158,9 +1937,18 @@ QString TriggerDock::bus_partial_warning(const trigger::BusMapping &mapping,
     const quint32 skipped = trigger::untriggerable_bus_bits(mapping, untriggerable);
     if (!skipped)
         return {};
+    // The ignored bits by the analyzer they are on: "D8–D15 on A2".
+    QMap<int, quint32> by_analyzer;
+    for (int bit = 0; bit < mapping.size() && bit < 32; bit++) {
+        if ((skipped >> bit) & 1)
+            by_analyzer[mapping.at(bit) / LogicStackingChannelsPerAnalyzer + 1] |= quint32(1) << bit;
+    }
+    QStringList parts;
+    for (auto it = by_analyzer.cbegin(); it != by_analyzer.cend(); ++it)
+        parts.push_back(bus_text("IDS_DLG_BUS_BITS_ON", "%1 on A%2").arg(trigger::bus_bit_names(it.value())).arg(it.key()));
     return bus_text("IDS_DLG_BUS_PARTIAL",
-        "Only the master analyzer can trigger, so the trigger ignores %1 and fires regardless of their levels. "
-        "The hex value shows 0 for ignored bits.").arg(trigger::bus_bit_names(skipped));
+        "Only A1, the master analyzer, can trigger, so the trigger ignores %1 and fires regardless of their levels. "
+        "The hex value shows 0 for ignored bits.").arg(parts.join(QStringLiteral(", ")));
 }
 
 QString TriggerDock::bus_value_error(trigger::BusValueError error) const
@@ -1179,13 +1967,65 @@ QString TriggerDock::bus_value_error(trigger::BusValueError error) const
     return {};
 }
 
+QString TriggerDock::bus_value_error(trigger::BusValueError error, const trigger::BusMapping &mapping,
+                                     const QString &text) const
+{
+    using trigger::BusValueError;
+    const QMap<int, QString> names = channel_names();
+    // The channel's number, and its name when it has another ("16 (D0)").
+    auto channel_name = [&](int channel) {
+        const QString name = names.value(channel);
+        return name.isEmpty() || name == QString::number(channel) ? QString::number(channel) :
+            QStringLiteral("%1 (%2)").arg(channel).arg(name);
+    };
+    QString digits = text.trimmed();
+    if (digits.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive))
+        digits = digits.mid(2);
+    bool ok = false;
+    const quint64 value = digits.toULongLong(&ok, 16);
+    const int bits = std::min((int)mapping.size(), 64);
+    switch (error) {
+    case BusValueError::UnmappedBit:
+        for (int bit = 0; ok && bit < bits; bit++) {
+            if (((value >> bit) & 1) && mapping.at(bit) < 0)
+                return bus_text("IDS_DLG_BUS_UNMAPPED_BIT", "D%1 isn't assigned in the decoder, so it must be 0.").arg(bit);
+        }
+        break;
+    case BusValueError::UnavailableChannel: {
+        const QSet<int> available = available_bus_channels();
+        const QSet<int> untriggerable = untriggerable_bus_channels();
+        for (int bit = 0; bit < bits; bit++) {
+            const int channel = mapping.at(bit);
+            if (channel >= 0 && !available.contains(channel) && !untriggerable.contains(channel))
+                return bus_text("IDS_DLG_BUS_UNAVAILABLE_CH",
+                    "D%1 is on channel %2, which is disabled or unavailable in the current device mode.")
+                    .arg(bit).arg(channel_name(channel));
+        }
+        break;
+    }
+    case BusValueError::ConflictingBits:
+        for (int a = 0; ok && a < bits; a++) {
+            for (int b = a + 1; b < bits; b++) {
+                if (mapping.at(a) >= 0 && mapping.at(a) == mapping.at(b) &&
+                    ((value >> a) & 1) != ((value >> b) & 1))
+                    return bus_text("IDS_DLG_BUS_CONFLICT_CH", "D%1 and D%2 are both on channel %3 but need different levels.")
+                        .arg(a).arg(b).arg(channel_name(mapping.at(a)));
+            }
+        }
+        break;
+    default:
+        break;
+    }
+    return bus_value_error(error);
+}
+
 void TriggerDock::update_bus_editor()
 {
     if (!_bus_group || _applying_bus)
         return;
 
     const bool simple = _simple_radioButton->isChecked();
-    const int stage = _stage_tabWidget->currentIndex();
+    const int stage = _stage_pages->currentIndex();
     const bool stage_active = _adv_radioButton->isChecked() &&
         stage >= 0 && stage <= stages_comboBox->currentIndex();
     const bool idle = !_session->is_working() && !_session->is_loop_mode();
@@ -1211,24 +2051,29 @@ void TriggerDock::update_bus_editor()
 
     const QSignalBlocker blocker(_bus_value);
     _bus_value->clear();
-    _bus_value->setPlaceholderText(bus_text("IDS_DLG_BUS_CUSTOM", "Custom"));
+    _bus_value->setPlaceholderText(bus_text("IDS_DLG_BUS_CUSTOM", "Mixed"));
     const int selected = _bus_combo->currentIndex();
     if (selected >= 0 && selected < _buses.size()) {
         const auto &mapping = _buses.at(selected).mapping;
         quint32 value;
         if (trigger::read_bus_value(mapping, bus_target_pattern(), untriggerable_bus_channels(), value))
-            _bus_value->setText(QStringLiteral("0x") + QString::number(value, 16)
-                .toUpper().rightJustified((mapping.size() + 3) / 4, QLatin1Char('0')));
+            _bus_value->setText(bus_hex(value, mapping.size()));
     }
     update_bus_status();
 }
 
-void TriggerDock::set_bus_status(const QString &message, const QString &warning)
+void TriggerDock::set_bus_status(const QString &message, const QString &warning, BusStatus kind)
 {
     // The warning goes first so it stays in place while the message changes.
     const QString text = warning.isEmpty() || message.isEmpty() ?
         warning + message : warning + QLatin1Char('\n') + message;
     _bus_status->setText(text);
+    // An error in the Field Error red of the search dialog; a value that
+    // can't be taken marks the field as well.
+    _bus_status->setStyleSheet(kind == BusStatus::Message ? QString() : QString::fromLatin1(ErrorLabelStyle));
+    _bus_value->setStyleSheet(kind == BusStatus::ValueError ? QString::fromLatin1(ErrorFieldStyle) : QString());
+    // Screen readers get it with the value field, where the focus is.
+    _bus_value->setAccessibleDescription(text);
 }
 
 void TriggerDock::update_bus_status()
@@ -1257,7 +2102,7 @@ void TriggerDock::update_bus_status()
     const auto mapping_error = trigger::compile_bus_value(mapping,
         QStringLiteral("0"), available, untriggerable, assignments);
     if (mapping_error != trigger::BusValueError::None) {
-        set_bus_status(bus_value_error(mapping_error));
+        set_bus_status(bus_value_error(mapping_error, mapping, QStringLiteral("0")), QString(), BusStatus::Error);
         return;
     }
     const QString warning = bus_partial_warning(mapping, untriggerable);
@@ -1267,17 +2112,24 @@ void TriggerDock::update_bus_status()
     bool all_dont_care = true;
     for (auto it = assignments.cbegin(); it != assignments.cend(); ++it)
         all_dont_care &= current.value(it.key()) == QLatin1Char('X');
-    _bus_value->setPlaceholderText(all_dont_care ?
-        bus_text("IDS_DLG_BUS_DONT_CARE", "Don't care") : bus_text("IDS_DLG_BUS_CUSTOM", "Custom"));
+    // An emptied field shows what the bits are now: their value if they
+    // read as one, else whether they are all don't care.
+    quint32 readable_value;
+    const bool readable = !all_dont_care && trigger::read_bus_value(mapping, current, untriggerable, readable_value);
+    _bus_value->setPlaceholderText(all_dont_care ? bus_text("IDS_DLG_BUS_DONT_CARE", "Don't care") :
+        readable ? bus_hex(readable_value, mapping.size()) : bus_text("IDS_DLG_BUS_CUSTOM", "Mixed"));
     const auto error = trigger::compile_bus_value(mapping,
         _bus_value->text(), available, untriggerable, assignments);
     if (error != trigger::BusValueError::None) {
-        if (_bus_value->text().isEmpty())
-            set_bus_status(all_dont_care ? QString() :
+        if (_bus_value->text().isEmpty()) {
+            // The help is for bits the field can't show as a value (edges, or
+            // levels mixed with don't care), not for a field emptied to type.
+            set_bus_status(all_dont_care || readable ? QString() :
                 bus_text("IDS_DLG_BUS_CUSTOM_HELP", "Current bits contain edges or don't-care values. Enter hex to replace them with levels."),
                 warning);
+        }
         else
-            set_bus_status(bus_value_error(error), warning);
+            set_bus_status(bus_value_error(error, mapping, _bus_value->text()), warning, BusStatus::ValueError);
         return;
     }
     int replaced_edges = 0;
@@ -1290,13 +2142,16 @@ void TriggerDock::update_bus_status()
         edges = bus_text("IDS_DLG_BUS_EDGES_ONE", "Replaces 1 edge condition on a data channel with a level.");
     else if (replaced_edges > 1)
         edges = bus_text("IDS_DLG_BUS_EDGES", "Replaces %1 edge conditions on data channels with levels.").arg(replaced_edges);
-    set_bus_status(edges, warning);
     // Only when the value would change the trigger: after Apply, or when the
     // value read back is the one entered, there is nothing to apply.
     bool changes = false;
     for (auto it = assignments.cbegin(); it != assignments.cend(); ++it)
         changes |= current.value(it.key(), QLatin1Char('X')) != it.value();
     _bus_apply->setEnabled(changes);
+    // After Apply, say it took, as long as the value and its target stay.
+    if (edges.isEmpty() && !changes && !_bus_applied.isEmpty() && _bus_applied == bus_applied_key())
+        edges = bus_text("IDS_DLG_BUS_APPLIED", "Bus channels set to %1.").arg(_bus_value->text());
+    set_bus_status(edges, warning);
 }
 
 void TriggerDock::apply_bus_value()
@@ -1327,7 +2182,8 @@ void TriggerDock::change_bus_pattern(bool clear)
         _bus_value->clear();
         _bus_apply->setEnabled(false);
         _bus_clear->setEnabled(false);
-        set_bus_status(bus_text("IDS_DLG_BUS_CHANGED", "The bus mapping changed. Check the decoder channels and try again."));
+        set_bus_status(bus_text("IDS_DLG_BUS_CHANGED", "The bus mapping changed. Check the decoder channels and try again."),
+                       QString(), BusStatus::Error);
         return;
     }
     trigger::ChannelPattern assignments;
@@ -1335,8 +2191,9 @@ void TriggerDock::change_bus_pattern(bool clear)
     const auto error = trigger::compile_bus_value(bus.mapping, clear ? QStringLiteral("0") : _bus_value->text(),
         available_bus_channels(), untriggerable, assignments);
     if (error != trigger::BusValueError::None) {
-        set_bus_status(bus_value_error(error), error == trigger::BusValueError::NoTriggerChannel ?
-            QString() : bus_partial_warning(bus.mapping, untriggerable));
+        set_bus_status(bus_value_error(error, bus.mapping, clear ? QStringLiteral("0") : _bus_value->text()),
+            error == trigger::BusValueError::NoTriggerChannel ? QString() : bus_partial_warning(bus.mapping, untriggerable),
+            clear ? BusStatus::Error : BusStatus::ValueError);
         _bus_apply->setEnabled(false);
         if (clear)
             _bus_clear->setEnabled(false);
@@ -1358,7 +2215,7 @@ void TriggerDock::change_bus_pattern(bool clear)
                 }
             }
         } else {
-            const int stage = _stage_tabWidget->currentIndex();
+            const int stage = _stage_pages->currentIndex();
             if (!_adv_radioButton->isChecked() || stage < 0 ||
                 stage > stages_comboBox->currentIndex())
                 return;
@@ -1376,11 +2233,28 @@ void TriggerDock::change_bus_pattern(bool clear)
         }
     }
     update_bus_editor();
+    if (!clear) {
+        _bus_applied = bus_applied_key();
+        update_bus_status();
+    }
+    update_summary();
     emit trigger_changed();
+}
+
+QString TriggerDock::bus_applied_key() const
+{
+    // The bus, what the value applies to (the simple trigger, or a stage's
+    // pattern) and the value.
+    const int target = _simple_radioButton->isChecked() ? -1 :
+        _stage_pages->currentIndex() * 2 + _bus_pattern_combo->currentIndex();
+    return QStringLiteral("%1|%2|%3").arg(_bus_combo->currentIndex()).arg(target).arg(_bus_value->text());
 }
 
 void TriggerDock::on_simple_trigger_changed()
 {
+    // Any other trigger edit makes Clear all clear again.
+    if (!_clearing_all)
+        _cleared_triggers.clear();
     update_summary();
     if (_applying_bus)
         return;
@@ -1391,14 +2265,26 @@ void TriggerDock::clear_all_triggers()
 {
     if (_session->is_working())
         return;
+    // Undo puts back what Clear all removed; the next trigger edit forgets it.
+    const bool undo = !_cleared_triggers.isEmpty();
+    QMap<int, int> previous;
     {
         const QScopedValueRollback<bool> applying(_applying_bus, true);
+        const QScopedValueRollback<bool> clearing(_clearing_all, true);
         for (auto signal : _session->get_signals()) {
             auto logic = qobject_cast<view::LogicSignal *>(signal);
-            if (logic)
+            if (!logic)
+                continue;
+            if (undo) {
+                logic->set_trig(_cleared_triggers.value(logic->get_index(), view::LogicSignal::NONTRIG));
+            } else {
+                if (logic->get_trig() != view::LogicSignal::NONTRIG)
+                    previous.insert(logic->get_index(), logic->get_trig());
                 logic->set_trig(view::LogicSignal::NONTRIG);
+            }
         }
     }
+    _cleared_triggers = previous;
     update_bus_editor();
     update_summary();
     emit trigger_changed();
@@ -1409,7 +2295,7 @@ QStringList TriggerDock::legend_lines() const
     // One translated string, so the legend, the field tooltips, the header
     // glyph tooltips and the summary all name the codes the same way.
     return QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_SERIAL_NOTE_LABEL),
-        "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising/Falling edge"))
+        "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising or falling edge"))
         .split(QLatin1Char('\n'));
 }
 
@@ -1428,9 +2314,12 @@ QWidget *TriggerDock::make_legend(QWidget *parent)
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setHorizontalSpacing(6);
     grid->setVerticalSpacing(0);
-    const int count = legend_lines().size();
-    const int rows = (count + 1) / 2;
-    for (int i = 0; i < count; i++) {
+    // In the channel header's order, read row by row (R 1 / F 0 / C X):
+    // edges in one column, levels in the other.
+    static const int order[] = {3, 2, 4, 1, 5, 0};
+    const int count = std::min(6, (int)legend_lines().size());
+    for (int slot = 0; slot < count; slot++) {
+        const int i = order[slot];
         QLabel *code = new QLabel(legend);
         QLabel *meaning = new QLabel(legend);
         // Both wrap, though a code never needs to, so Qt measures and draws
@@ -1441,16 +2330,16 @@ QWidget *TriggerDock::make_legend(QWidget *parent)
             label->setTextFormat(Qt::PlainText);
             label->setWordWrap(true);
         }
-        const int column = i < rows ? 0 : 2;
+        const int column = slot % 2 == 0 ? 0 : 2;
         // The gap between the two columns.
         if (column > 0)
             code->setContentsMargins(10, 0, 0, 0);
-        grid->addWidget(code, i % rows, column, Qt::AlignLeft | Qt::AlignTop);
-        grid->addWidget(meaning, i % rows, column + 1, Qt::AlignTop);
+        grid->addWidget(code, slot / 2, column, Qt::AlignLeft | Qt::AlignTop);
+        grid->addWidget(meaning, slot / 2, column + 1, Qt::AlignTop);
         _legend_entries.push_back({code, meaning, i});
     }
     // Spare width goes to the edges' meanings, the long ones.
-    grid->setColumnStretch(3, 1);
+    grid->setColumnStretch(1, 1);
     return legend;
 }
 
@@ -1466,57 +2355,310 @@ void TriggerDock::update_legends()
     }
 }
 
+QMap<int, QString> TriggerDock::channel_names() const
+{
+    QMap<int, QString> names;
+    for (auto signal : _session->get_signals()) {
+        if (auto logic = qobject_cast<view::LogicSignal *>(signal))
+            names.insert(logic->get_index(), logic->get_name());
+    }
+    return names;
+}
+
+TriggerDock::ConditionItems TriggerDock::condition_items(const trigger::ChannelPattern &pattern) const
+{
+    // The legend names the codes, so the readback says what the editors show.
+    const QString codes = QStringLiteral("X01RFC");
+    const QStringList lines = legend_lines();
+    const QMap<int, QString> names = channel_names();
+    auto item = [&](int channel, QChar code) {
+        QString letter, meaning;
+        const int line = codes.indexOf(code);
+        if (line >= 0 && line < lines.size())
+            split_legend_line(lines.at(line), letter, meaning);
+        return bus_text("IDS_DLG_TRIG_ITEM", "%1: %2")
+            .arg(names.value(channel, QString::number(channel)), meaning);
+    };
+
+    ConditionItems items;
+    // The edges first: they decide when it fires.
+    for (auto it = pattern.cbegin(); it != pattern.cend(); ++it) {
+        if (QStringLiteral("RFC").contains(it.value()))
+            items.edges.push_back(item(it.key(), it.value()));
+    }
+    // A bus whose channels all have levels is its value, as the bus editor
+    // shows it. (Bits on secondary analyzers can't trigger and don't count.)
+    const QSet<int> untriggerable = untriggerable_bus_channels();
+    QSet<int> as_bus;
+    for (const auto &bus : _buses) {
+        bool levels = false;
+        bool taken = false;
+        for (int channel : bus.mapping) {
+            if (channel < 0 || untriggerable.contains(channel))
+                continue;
+            levels |= QStringLiteral("01").contains(pattern.value(channel, QLatin1Char('X')));
+            taken |= as_bus.contains(channel);
+        }
+        quint32 value;
+        if (!levels || taken || !trigger::read_bus_value(bus.mapping, pattern, untriggerable, value))
+            continue;
+        for (int channel : bus.mapping) {
+            if (channel >= 0)
+                as_bus.insert(channel);
+        }
+        items.levels.push_back(unbroken(bus_text("IDS_DLG_TRIG_BUS", "%1 = %2"))
+            .arg(bus.name, bus_hex(value, bus.mapping.size())));
+    }
+    for (auto it = pattern.cbegin(); it != pattern.cend(); ++it) {
+        if (QStringLiteral("01").contains(it.value()) && !as_bus.contains(it.key()))
+            items.levels.push_back(item(it.key(), it.value()));
+    }
+    return items;
+}
+
+QString TriggerDock::conditions_phrase(const ConditionItems &items, bool all) const
+{
+    QStringList edges = items.edges;
+    QStringList levels = items.levels;
+    int more = 0;
+    const int total = edges.size() + levels.size();
+    if (!all && total > 4) {
+        // Levels go before edges.
+        more = total - 3;
+        while (edges.size() + levels.size() > 3)
+            (levels.isEmpty() ? edges : levels).removeLast();
+    }
+    const QString comma = QStringLiteral(", ");
+    auto with_more = [&](const QString &list) {
+        return more ? bus_text("IDS_DLG_TRIG_MORE", "%1 and %2 more").arg(list).arg(more) : list;
+    };
+    if (edges.isEmpty() || levels.isEmpty())
+        return with_more((edges.isEmpty() ? levels : edges).join(comma));
+    return bus_text("IDS_DLG_TRIG_WHILE", "%1 while %2").arg(edges.join(comma), with_more(levels.join(comma)));
+}
+
+QString TriggerDock::pattern_phrase(const trigger::ChannelPattern &pattern, bool negated, bool all) const
+{
+    const ConditionItems items = condition_items(pattern);
+    // Without conditions a pattern is all don't care, which every sample matches.
+    const QString phrase = items.isEmpty() ? bus_text("IDS_DLG_TRIG_ANY", "any sample")
+                                           : conditions_phrase(items, all);
+    return negated ? bus_text("IDS_DLG_TRIG_NOT", "anything but (%1)").arg(phrase) : phrase;
+}
+
+QString TriggerDock::stage_phrase(int i, bool all, bool *never) const
+{
+    const auto p0 = read_pattern(_value0_lineEdit_list.at(i), ext32_field(_value0_ext32_lineEdit_list, i));
+    const auto p1 = read_pattern(_value1_lineEdit_list.at(i), ext32_field(_value1_ext32_lineEdit_list, i));
+    const bool not0 = _inv0_comboBox_list.at(i)->currentIndex() == 1;
+    const bool not1 = _inv1_comboBox_list.at(i)->currentIndex() == 1;
+    const bool either = _logic_comboBox_list.at(i)->currentIndex() == 0;
+    // A pattern without conditions matches every sample. Set to "doesn't
+    // match" it matches none: the hardware inverts the whole pattern's match
+    // (DSLogic-hdl, trigger.v), not each channel's. Such a pattern adds
+    // nothing to And with "matches", or to Or with "doesn't match"; the
+    // other way round it decides the stage alone.
+    const bool always0 = p0.isEmpty() && !not0, none0 = p0.isEmpty() && not0;
+    const bool always1 = p1.isEmpty() && !not1, none1 = p1.isEmpty() && not1;
+    const QString differs = bus_text("IDS_DLG_TRIG_DIFFERS", "doesn't match");
+    QString what;
+    bool impossible = false;
+    if (either ? none0 && none1 : none0 || none1) {
+        impossible = true;
+        what = none0 && none1 ?
+            bus_text("IDS_DLG_TRIG_NEVER_BOTH", "no sample: both patterns are set to \u201c%1\u201d but have no conditions").arg(differs) :
+            bus_text("IDS_DLG_TRIG_NEVER", "no sample: Pattern %1 is set to \u201c%2\u201d but has no conditions")
+                .arg(none0 ? 1 : 2).arg(differs);
+    } else if (either && (always0 || always1)) {
+        what = bus_text("IDS_DLG_TRIG_ANY", "any sample");
+    } else if (either ? none1 : always1) {
+        what = pattern_phrase(p0, not0, all);
+    } else if (either ? none0 : always0) {
+        what = pattern_phrase(p1, not1, all);
+    } else {
+        what = (either ? bus_text("IDS_DLG_TRIG_EITHER", "(%1) or (%2)")
+                       : bus_text("IDS_DLG_TRIG_BOTH", "(%1) and (%2)"))
+            .arg(pattern_phrase(p0, not0, all), pattern_phrase(p1, not1, all));
+    }
+    if (never)
+        *never = impossible;
+    if (impossible)
+        return what;
+    const int count = std::max(1, _count_spinBox_list.at(i)->value());
+    if (count > 1) {
+        what = (_contiguous_checkbox_list.at(i)->isChecked() ?
+            bus_text("IDS_DLG_TRIG_IN_A_ROW", "%1, for %2 samples in a row") :
+            bus_text("IDS_DLG_TRIG_TIMES", "%1, %2 times")).arg(what).arg(count);
+    }
+    return what;
+}
+
+QString TriggerDock::stages_readback(bool all) const
+{
+    const int stages = std::min(stages_comboBox->currentIndex() + 1, (int)_value0_lineEdit_list.size());
+    if (stages == 1)
+        return bus_text("IDS_DLG_TRIG_SUMMARY", "Triggers on %1.").arg(stage_phrase(0, all));
+    QStringList lines;
+    for (int i = 0; i < stages; i++) {
+        QString stage = bus_text("IDS_DLG_TRIG_STAGE", "Stage %1 waits for %2.");
+        stage.replace(QStringLiteral(" %1"), QChar(0x00A0) + QStringLiteral("%1"));
+        lines.push_back(stage.arg(i + 1).arg(stage_phrase(i, all)));
+    }
+    lines.push_back(bus_text("IDS_DLG_TRIG_THEN", "Then the trigger fires."));
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString TriggerDock::serial_readback(bool all) const
+{
+    // As the hardware works: after the start condition, the data channel is
+    // read on each clock condition into a shift register of Data Bits bits;
+    // the trigger fires when it holds the Data Value's last Data Bits bits,
+    // and the stop condition clears it.
+    const bool ext32 = _cur_ch_num == 32;
+    const auto start = read_pattern(_serial_start_lineEdit, ext32 ? _serial_start_ext32_lineEdit : nullptr);
+    const auto stop = read_pattern(_serial_stop_lineEdit, ext32 ? _serial_stop_ext32_lineEdit : nullptr);
+    const auto clock = read_pattern(_serial_edge_lineEdit, ext32 ? _serial_edge_ext32_lineEdit : nullptr);
+    const int channel = _serial_data_comboBox->currentIndex();
+    const QString data = channel_names().value(channel, QString::number(channel));
+    QStringList lines;
+    // A clock condition that is all don't care matches every sample.
+    if (clock.isEmpty()) {
+        if (start.isEmpty())
+            lines.push_back(bus_text("IDS_DLG_SER_READ_EVERY", "Reads %1 on every sample.").arg(data));
+        else
+            lines.push_back(bus_text("IDS_DLG_SER_AFTER_EVERY", "After %1, reads %2 on every sample.")
+                .arg(pattern_phrase(start, false, all), data));
+    } else {
+        const QString on = pattern_phrase(clock, false, all);
+        if (start.isEmpty())
+            lines.push_back(bus_text("IDS_DLG_SER_READ", "Reads %1 on each %2.").arg(data, on));
+        else
+            lines.push_back(bus_text("IDS_DLG_SER_AFTER", "After %1, reads %2 on each %3.")
+                .arg(pattern_phrase(start, false, all), data, on));
+    }
+
+    // The value's last positions, the first bit read first; hex when that
+    // reads well, binary otherwise.
+    const int bits = std::max(1, _serial_bits_comboBox->currentText().toInt());
+    const QString value = _serial_value_lineEdit->text().remove(QLatin1Char(' ')).toUpper().right(bits);
+    bool binary_ok = false;
+    const quint64 number = value.toULongLong(&binary_ok, 2);
+    const QString shown = binary_ok && bits % 4 == 0 ? bus_hex(number, bits) : QStringLiteral("0b") + value;
+    if (QString(value).remove(QLatin1Char('X')).isEmpty())
+        lines.push_back(bus_text("IDS_DLG_SER_MATCH_ANY", "Triggers on any value read: the data value is all don't care."));
+    else if (bits == 1)
+        lines.push_back(bus_text("IDS_DLG_SER_MATCH_ONE", "Triggers when the last bit read is %1.").arg(shown));
+    else
+        lines.push_back(bus_text("IDS_DLG_SER_MATCH", "Triggers when the last %1 bits read are %2.")
+            .arg(bits).arg(shown));
+    if (!stop.isEmpty())
+        lines.push_back(bus_text("IDS_DLG_SER_STOP", "Clears the bits read on %1.")
+            .arg(pattern_phrase(stop, false, all)));
+    return lines.join(QLatin1Char('\n'));
+}
+
+void TriggerDock::hold_scroll_anchor()
+{
+    // The readbacks above the controls grow and shrink as conditions change,
+    // which moved a grid cell away from under the pointer. Keep the focused
+    // control where it is on screen: note where it is now, before the
+    // layouts move it, and scroll back by what they moved it.
+    QWidget *focus = QApplication::focusWidget();
+    if (!focus || !_widget->isAncestorOf(focus) || !isVisible())
+        return;
+    if (_scroll_anchor != focus || !_scroll_anchor_time.isValid() || _scroll_anchor_time.elapsed() > ScrollAnchorMs) {
+        _scroll_anchor = focus;
+        _scroll_anchor_y = focus->mapTo(viewport(), QPoint(0, 0)).y();
+    }
+    _scroll_anchor_time.start();
+    QTimer::singleShot(0, this, &TriggerDock::restore_scroll_anchor);
+}
+
+void TriggerDock::restore_scroll_anchor()
+{
+    if (!_scroll_anchor || !_scroll_anchor_time.isValid() || _scroll_anchor_time.elapsed() > ScrollAnchorMs)
+        return;
+    const int moved = _scroll_anchor->mapTo(viewport(), QPoint(0, 0)).y() - _scroll_anchor_y;
+    if (moved != 0)
+        verticalScrollBar()->setValue(verticalScrollBar()->value() + moved);
+}
+
 void TriggerDock::update_summary()
 {
     if (!_summary_row)
         return;
+    hold_scroll_anchor();
     const bool simple = _simple_radioButton->isChecked();
-    _summary_row->setVisible(simple);
-    if (!simple)
-        return;
-
-    // The condition names come from the legend, after its "X: " codes.
-    QStringList names;
-    for (const QString &line : legend_lines()) {
-        QString code, meaning;
-        split_legend_line(line, code, meaning);
-        names.push_back(meaning);
-    }
-    auto name_of = [&](int trig) -> QString {
-        const int line = trig == view::LogicSignal::POSTRIG ? 3 :
-                         trig == view::LogicSignal::HIGTRIG ? 2 :
-                         trig == view::LogicSignal::NEGTRIG ? 4 :
-                         trig == view::LogicSignal::LOWTRIG ? 1 : 5;
-        return line < names.size() ? names.at(line) : QString();
-    };
-
-    QVector<view::LogicSignal *> set;
-    for (auto signal : _session->get_signals()) {
-        auto logic = qobject_cast<view::LogicSignal *>(signal);
-        if (logic && logic->get_trig() != view::LogicSignal::NONTRIG)
-            set.push_back(logic);
-    }
-    std::sort(set.begin(), set.end(), [](view::LogicSignal *a, view::LogicSignal *b) {
-        return a->get_index() < b->get_index();
-    });
-
-    if (set.isEmpty()) {
-        _summary_label->setText(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_NONE),
-            "No trigger: the capture starts at once."));
-    } else {
-        const int shown = set.size() > 4 ? 3 : set.size();
-        QStringList items;
-        for (int i = 0; i < shown; i++) {
-            items.push_back(QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_ITEM), "%1: %2"))
-                .arg(set.at(i)->get_name(), name_of(set.at(i)->get_trig())));
+    QString text;
+    QString full;
+    if (simple) {
+        const ConditionItems items = condition_items(conditions_only(simple_pattern()));
+        if (items.isEmpty()) {
+            // Where conditions are set: the channel headers may be out of view,
+            // or new to someone coming from another tool.
+            text = full = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_NONE), "No trigger: the capture starts at once."))
+                + QLatin1Char(' ') + bus_text("IDS_DLG_TRIG_NONE_HINT", "Set conditions with the buttons beside each channel name.");
+        } else {
+            text = bus_text("IDS_DLG_TRIG_SUMMARY", "Triggers on %1.").arg(conditions_phrase(items, false));
+            full = bus_text("IDS_DLG_TRIG_SUMMARY", "Triggers on %1.").arg(conditions_phrase(items, true));
         }
-        QString list = items.join(QStringLiteral(", "));
-        if (shown < set.size())
-            list = QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_MORE), "%1 and %2 more"))
-                .arg(list).arg(set.size() - shown);
-        _summary_label->setText(QString(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_TRIG_SUMMARY), "Triggers on %1.")).arg(list));
+        const bool undo = !_cleared_triggers.isEmpty();
+        _clear_all_button->setText(undo ? bus_text("IDS_DLG_TRIG_UNDO", "Undo") :
+                                          bus_text("IDS_DLG_TRIG_CLEAR_ALL", "Clear all"));
+        _clear_all_button->setToolTip(undo ?
+            bus_text("IDS_DLG_TRIG_UNDO_HELP", "Put back the trigger conditions Clear all removed.") :
+            bus_text("IDS_DLG_TRIG_CLEAR_ALL_HELP", "Remove every channel's trigger condition."));
+        _clear_all_button->setEnabled((undo || !items.isEmpty()) && !_session->is_working());
+    } else if (_serial_radioButton->isChecked()) {
+        text = serial_readback(false);
+        full = serial_readback(true);
+    } else {
+        // The stage list says it, one row per stage, the stage number first.
+        const int stages = std::min(stages_comboBox->currentIndex() + 1, (int)_value0_lineEdit_list.size());
+        const QSignalBlocker blocker(_stage_list);
+        while (_stage_list->count() > stages)
+            delete _stage_list->takeItem(_stage_list->count() - 1);
+        while (_stage_list->count() < stages)
+            _stage_list->addItem(QString());
+        int never_stage = -1;
+        for (int i = 0; i < stages; i++) {
+            QListWidgetItem *item = _stage_list->item(i);
+            bool never = false;
+            const QString shown = QStringLiteral("%1\u2003%2").arg(i + 1).arg(stage_phrase(i, false, &never));
+            const QString complete = stage_phrase(i, true);
+            item->setText(shown);
+            if (never && never_stage < 0)
+                never_stage = i;
+            item->setToolTip(complete);
+            item->setData(Qt::AccessibleTextRole, bus_text("IDS_DLG_TRIG_STAGE", "Stage %1 waits for %2.").arg(i + 1).arg(complete));
+        }
+        _stage_list->setCurrentRow(std::max(0, _stage_pages->currentIndex()));
+        fit_stage_list();
+        // The line below says it in the error colour. (Not the row itself:
+        // in the stylesheet themes a row with its own text colour loses the
+        // selection colours, and hovered in Frappe its text.)
+        if (never_stage >= 0) {
+            _stage_then->setText(bus_text("IDS_DLG_TRIG_NEVER_FIRES",
+                "The trigger never fires: stage %1 can't match any sample.").arg(never_stage + 1));
+            _stage_then->setStyleSheet(QString::fromLatin1(ErrorLabelStyle));
+        } else {
+            _stage_then->setText(bus_text("IDS_DLG_TRIG_THEN", "Then the trigger fires."));
+            _stage_then->setStyleSheet(QString());
+        }
+        text = full = stages_readback(true);
     }
-    _clear_all_button->setEnabled(!set.isEmpty() && !_session->is_working());
+    // Clear all clears the channel headers, which only the simple trigger
+    // uses; the stage list carries the advanced readback.
+    _clear_all_button->setVisible(simple);
+    _copy_simple->setVisible(_adv_radioButton->isChecked() && !conditions_only(simple_pattern()).isEmpty());
+    _summary_row->setVisible(!_adv_radioButton->isChecked());
+    _summary_label->setText(text);
+    // The whole list when the label shortens it; screen readers get it either way.
+    _summary_label->setToolTip(full != text ? full : QString());
+    _summary_label->setAccessibleDescription(full);
+    // The serial readback takes the lines it needs.
+    if (_serial_radioButton->isChecked())
+        update_text_reserves();
 }
 
 QJsonObject TriggerDock::get_session()
@@ -1604,7 +2746,9 @@ void TriggerDock::set_session(QJsonObject ses)
         _inv1_comboBox_list.at(i)->setCurrentIndex(ses[inv1_str].toDouble());
 
         _logic_comboBox_list.at(i)->setCurrentIndex(ses[logic_str].toDouble());
-        _count_spinBox_list.at(i)->setValue(ses[count_str].toDouble());
+        // Older sessions keep an untouched counter as 0, which the hardware
+        // takes as 1.
+        _count_spinBox_list.at(i)->setValue(std::max(1, ses[count_str].toInt()));
         _contiguous_checkbox_list.at(i)->setChecked(ses[conti_str].toBool());
 
         if (_cur_ch_num == 32) {
@@ -1653,7 +2797,6 @@ void TriggerDock::set_session(QJsonObject ses)
 void TriggerDock::setup_adv_tab()
 {
     const QScopedValueRollback<bool> rebuilding(_applying_bus, true);
-    int row;
 
     while (_adv_pages->count() > 0) {
         QWidget *page = _adv_pages->widget(_adv_pages->count() - 1);
@@ -1670,7 +2813,7 @@ void TriggerDock::setup_adv_tab()
     _contiguous_checkbox_list.clear();
     _count_exp_label_list.clear();
     _legend_entries.clear();
-    _stage_groupBox_list.clear();
+    _stage_page_list.clear();
     _pattern0_label_list.clear();
     _pattern1_label_list.clear();
 
@@ -1680,239 +2823,198 @@ void TriggerDock::setup_adv_tab()
 
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     font.setPointSizeF(AppConfig::Instance().appOptions.fontSize);
+    const bool ext32 = _cur_ch_num == 32;
 
-    _stage_tabWidget = new StageTabs(_widget);
-    // On top, showing only the active stages (update_stage_tabs()): a tab bar
-    // down the right side was clipped by the dock and widened it.
-    _stage_tabWidget->setTabPosition(QTabWidget::North);
-    _stage_tabWidget->setUsesScrollButtons(true);
-    _stage_tabWidget->setTabBarAutoHide(true);
-    connect(_stage_tabWidget, SIGNAL(currentChanged(int)), this, SLOT(update_bus_editor()));
+    // The stage box: the selected stage's settings, then its conditions by
+    // channel. The settings of all stages are kept, one page each; the
+    // stage list above the bus editor picks the page.
+    _stage_box = new QGroupBox(_widget);
+    _stage_pages = new PageStack(_stage_box);
+    _stage_grid = new ChannelGrid(_stage_box);
+    auto stage_box_layout = new QVBoxLayout(_stage_box);
+    stage_box_layout->addWidget(_stage_pages);
+    stage_box_layout->addSpacing(10);
+    stage_box_layout->addWidget(_stage_grid);
+    connect(_stage_pages->stack(), SIGNAL(currentChanged(int)), this, SLOT(update_bus_editor()));
 
     const QString mask = "N N N N N N N N N N N N N N N N";
     QRegularExpression value_rx("[10XRFCxrfc ]+");
-    QValidator *value_validator = new QRegularExpressionValidator(value_rx, _stage_tabWidget);
+    QValidator *value_validator = new QRegularExpressionValidator(value_rx, _stage_box);
+
+    // A pattern field: 16 positions, the highest channel first.
+    auto make_field = [&](QWidget *parent) {
+        auto field = new PopupLineEdit("X X X X X X X X X X X X X X X X", parent);
+        field->setFont(font);
+        _fixed_font_widgets.push_back(field);
+        field->setValidator(value_validator);
+        field->setMaxLength(TriggerProbes * 2 - 1);
+        field->setInputMask(mask);
+        field->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        connect(field, SIGNAL(editingFinished()), this, SLOT(value_changed()));
+        // The readback and the grids follow every keystroke, so they never
+        // disagree with what Start arms (Start doesn't take the focus).
+        connect(field, &QLineEdit::textChanged, this, [this] {
+            update_summary();
+            refresh_grids();
+        });
+        return field;
+    };
+    auto make_ruler = [&](const char *text, QWidget *parent) {
+        auto ruler = new QLabel(text, parent);
+        ruler->setFont(font);
+        _fixed_font_widgets.push_back(ruler);
+        return ruler;
+    };
 
     for (int i = 0; i < TriggerStages; i++) {
-        DsComboBox *_logic_comboBox = new DsComboBox(_stage_tabWidget);
-        _logic_comboBox->addItem(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_OR), "Or"));
-        _logic_comboBox->addItem(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_AND), "And"));
-        _logic_comboBox->setCurrentIndex(1);
-        _logic_comboBox_list.push_back(_logic_comboBox);
+        QWidget *page = new QWidget(_stage_pages);
 
-        PopupLineEdit *_value0_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
-        _value0_lineEdit->setFont(font);
-        _fixed_font_widgets.push_back(_value0_lineEdit);
-        _value0_lineEdit->setValidator(value_validator);
-        _value0_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-        _value0_lineEdit->setInputMask(mask);
-        _value0_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-        _value0_lineEdit_list.push_back(_value0_lineEdit);
-        PopupLineEdit *_count_spinBox = new PopupLineEdit(_stage_tabWidget);
-        _count_spinBox->set_number_mode(true);
-        _count_spinBox->setRange(1, INT32_MAX);
-        //_count_spinBox->setButtonSymbols(QAbstractSpinBox::NoButtons);
-        _count_spinBox_list.push_back(_count_spinBox);
-        DsComboBox *_inv0_comboBox = new DsComboBox(_stage_tabWidget);
-        //tr
-        _inv0_comboBox->addItem("==");
-        _inv0_comboBox->addItem("!=");
-        _inv0_comboBox_list.push_back(_inv0_comboBox);
+        DsComboBox *logic = new DsComboBox(page);
+        logic->addItem(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_OR), "Or"));
+        logic->addItem(L_S(STR_PAGE_DLG, S_ID(IDS_DLG_AND), "And"));
+        logic->setCurrentIndex(1);
+        _logic_comboBox_list.push_back(logic);
 
-        PopupLineEdit *_value1_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
-        _value1_lineEdit->setFont(font);
-        _fixed_font_widgets.push_back(_value1_lineEdit);
-        _value1_lineEdit->setValidator(value_validator);
-        _value1_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-        _value1_lineEdit->setInputMask(mask);
-        _value1_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-        _value1_lineEdit_list.push_back(_value1_lineEdit);
-        DsComboBox *_inv1_comboBox = new DsComboBox(_stage_tabWidget);
-        //tr
-        _inv1_comboBox->addItem("==");
-        _inv1_comboBox->addItem("!=");
-        _inv1_comboBox_list.push_back(_inv1_comboBox);
+        PopupLineEdit *value0 = make_field(page);
+        PopupLineEdit *value1 = make_field(page);
+        _value0_lineEdit_list.push_back(value0);
+        _value1_lineEdit_list.push_back(value1);
+        PopupLineEdit *value0_high = nullptr;
+        PopupLineEdit *value1_high = nullptr;
+        if (ext32) {
+            value0_high = make_field(page);
+            value1_high = make_field(page);
+            _value0_ext32_lineEdit_list.push_back(value0_high);
+            _value1_ext32_lineEdit_list.push_back(value1_high);
+        }
+        connect(value0, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
+        connect(value1, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
+        if (ext32) {
+            connect(value0_high, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
+            connect(value1_high, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
+        }
 
-        connect(_value0_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-        connect(_value1_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-        connect(_value0_lineEdit, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
-        connect(_value1_lineEdit, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
-        connect(_inv0_comboBox, SIGNAL(currentIndexChanged(int)), this, SLOT(update_bus_editor()));
-        connect(_inv1_comboBox, SIGNAL(currentIndexChanged(int)), this, SLOT(update_bus_editor()));
-        connect(_logic_comboBox, SIGNAL(currentIndexChanged(int)), this, SLOT(update_bus_editor()));
+        // Each pattern's comparison beside its name: matches, or doesn't.
+        DsComboBox *inv0 = new DsComboBox(page);
+        DsComboBox *inv1 = new DsComboBox(page);
+        for (auto combo : {inv0, inv1}) {
+            combo->addItem(QString());
+            combo->addItem(QString());
+        }
+        _inv0_comboBox_list.push_back(inv0);
+        _inv1_comboBox_list.push_back(inv1);
+        for (auto combo : {inv0, inv1, logic}) {
+            connect(combo, SIGNAL(currentIndexChanged(int)), this, SLOT(update_bus_editor()));
+            connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { update_summary(); });
+        }
 
-        QCheckBox *_contiguous_checkbox = new QCheckBox(_stage_tabWidget);
-        _contiguous_checkbox->setStyleSheet(CheckBoxGap);
-        _contiguous_checkbox_list.push_back(_contiguous_checkbox);
+        // An untouched counter reads as 0, which the hardware takes as 1.
+        PopupLineEdit *count = new PopupLineEdit(page);
+        count->set_number_mode(true);
+        count->setRange(1, INT32_MAX);
+        count->setValue(1);
+        _count_spinBox_list.push_back(count);
+        // Keys and the wheel step it without finishing the edit.
+        connect(count, &QLineEdit::textChanged, this, [this] { update_summary(); });
+        QLabel *count_label = new QLabel(page);
+        count_label->setBuddy(count);
+        _count_exp_label_list.push_back(count_label);
+        QCheckBox *contiguous = new QCheckBox(page);
+        contiguous->setStyleSheet(CheckBoxGap);
+        connect(contiguous, &QCheckBox::toggled, this, [this] { update_summary(); });
+        _contiguous_checkbox_list.push_back(contiguous);
 
-        QLabel *value0_exp_label = new QLabel("15 ---------- 8 7 ----------- 0", _stage_tabWidget);
-        value0_exp_label->setFont(font);
-        _fixed_font_widgets.push_back(value0_exp_label);
-        QLabel *value1_exp_label = new QLabel("15 ---------- 8 7 ----------- 0", _stage_tabWidget);
-        value1_exp_label->setFont(font);
-        _fixed_font_widgets.push_back(value1_exp_label);
-
-        QLabel *count_exp_label = new QLabel(_stage_tabWidget);
-        _count_exp_label_list.push_back(count_exp_label);
-
-        QVBoxLayout *stage_layout = new QVBoxLayout();
-        QGridLayout *stage_glayout = new QGridLayout();
-        stage_glayout->setVerticalSpacing(5);
-
-        // Regular weight, like the serial page's flag names: the space above
-        // each pattern sets it apart.
-        auto pattern0_label = new QLabel(bus_text("IDS_DLG_BUS_PATTERN0", "Pattern 0"), _stage_tabWidget);
-        auto pattern1_label = new QLabel(bus_text("IDS_DLG_BUS_PATTERN1", "Pattern 1"), _stage_tabWidget);
+        auto pattern0_label = new QLabel(page);
+        auto pattern1_label = new QLabel(page);
         _pattern0_label_list.push_back(pattern0_label);
         _pattern1_label_list.push_back(pattern1_label);
 
-        // One column: each pattern's bit ruler, field and operators stacked,
-        // so the page is as wide as a pattern field and no wider.
-        auto add_ops = [&](DsComboBox *inv, DsComboBox *logic) {
-            auto ops = new QHBoxLayout();
-            // The themes' layout spacing left the two boxes touching.
-            ops->setSpacing(5);
-            ops->addWidget(inv);
-            if (logic)
-                ops->addWidget(logic);
-            ops->addStretch(1);
-            stage_glayout->addLayout(ops, row++, 0);
+        // The code key, each pattern as typed codes under its bit ruler with
+        // its comparison, And/Or between the two patterns, then the counter.
+        auto grid = new QGridLayout();
+        grid->setVerticalSpacing(5);
+        grid->setColumnStretch(0, 1);
+        int row = 0;
+        auto add_pattern = [&](QLabel *label, DsComboBox *inv, PopupLineEdit *high, PopupLineEdit *low) {
+            auto title = new QHBoxLayout();
+            title->setSpacing(5);
+            title->addWidget(label);
+            title->addWidget(inv);
+            title->addStretch(1);
+            grid->addLayout(title, row++, 0);
+            if (high) {
+                grid->addWidget(make_ruler("31 --------- 24 23 --------- 16", page), row++, 0);
+                grid->addWidget(high, row++, 0);
+            }
+            grid->addWidget(make_ruler("15 ---------- 8 7 ----------- 0", page), row++, 0);
+            grid->addWidget(low, row++, 0);
         };
-
-        row = 0;
-        stage_glayout->addWidget(pattern0_label, row++, 0);
-        if (_cur_ch_num == 32) {
-            PopupLineEdit *_value0_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
-            _value0_ext32_lineEdit->setFont(font);
-            _fixed_font_widgets.push_back(_value0_ext32_lineEdit);
-            _value0_ext32_lineEdit->setValidator(value_validator);
-            _value0_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-            _value0_ext32_lineEdit->setInputMask(mask);
-            _value0_ext32_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-            _value0_ext32_lineEdit_list.push_back(_value0_ext32_lineEdit);
-
-            PopupLineEdit *_value1_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _stage_tabWidget);
-            _value1_ext32_lineEdit->setFont(font);
-            _fixed_font_widgets.push_back(_value1_ext32_lineEdit);
-            _value1_ext32_lineEdit->setValidator(value_validator);
-            _value1_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-            _value1_ext32_lineEdit->setInputMask(mask);
-            _value1_ext32_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-            _value1_ext32_lineEdit_list.push_back(_value1_ext32_lineEdit);
-            connect(_value0_ext32_lineEdit, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
-            connect(_value1_ext32_lineEdit, SIGNAL(textChanged(QString)), this, SLOT(update_bus_editor()));
-
-            QLabel *value0_ext32_exp_label = new QLabel("31 --------- 24 23 --------- 16", _stage_tabWidget);
-            value0_ext32_exp_label->setFont(font);
-            _fixed_font_widgets.push_back(value0_ext32_exp_label);
-            QLabel *value1_ext32_exp_label = new QLabel("31 --------- 24 23 --------- 16", _stage_tabWidget);
-            value1_ext32_exp_label->setFont(font);
-            _fixed_font_widgets.push_back(value1_ext32_exp_label);
-
-            stage_glayout->addWidget(value0_ext32_exp_label, row++, 0);
-            stage_glayout->addWidget(_value0_ext32_lineEdit, row++, 0);
-            stage_glayout->addWidget(value0_exp_label, row++, 0);
-            stage_glayout->addWidget(_value0_lineEdit, row++, 0);
-            add_ops(_inv0_comboBox, _logic_comboBox);
-
-            stage_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
-
-            stage_glayout->addWidget(pattern1_label, row++, 0);
-            stage_glayout->addWidget(value1_ext32_exp_label, row++, 0);
-            stage_glayout->addWidget(_value1_ext32_lineEdit, row++, 0);
-            stage_glayout->addWidget(value1_exp_label, row++, 0);
-            stage_glayout->addWidget(_value1_lineEdit, row++, 0);
-            add_ops(_inv1_comboBox, nullptr);
-
-            connect(_value0_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-            connect(_value1_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-        }
-        else {
-            stage_glayout->addWidget(value0_exp_label, row++, 0);
-            stage_glayout->addWidget(_value0_lineEdit, row++, 0);
-            add_ops(_inv0_comboBox, _logic_comboBox);
-
-            stage_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
-
-            stage_glayout->addWidget(pattern1_label, row++, 0);
-            stage_glayout->addWidget(value1_exp_label, row++, 0);
-            stage_glayout->addWidget(_value1_lineEdit, row++, 0);
-            add_ops(_inv1_comboBox, nullptr);
-        }
-
-        stage_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
-
-        // The box carries its own text, so clicking the words ticks it.
-        auto contiguous_row = new QHBoxLayout();
-        contiguous_row->addWidget(_contiguous_checkbox);
-        contiguous_row->addStretch(1);
-        stage_glayout->addLayout(contiguous_row, row++, 0);
-        // Label first, as on every other row.
+        add_pattern(pattern0_label, inv0, value0_high, value0);
+        auto logic_row = new QHBoxLayout();
+        logic_row->addWidget(logic);
+        logic_row->addStretch(1);
+        grid->addLayout(logic_row, row++, 0);
+        add_pattern(pattern1_label, inv1, value1_high, value1);
+        grid->addItem(new QSpacerItem(0, 5), row++, 0);
         auto count_row = new QHBoxLayout();
-        count_row->addWidget(count_exp_label);
-        count_row->addWidget(_count_spinBox);
+        count_row->setSpacing(5);
+        count_row->addWidget(count_label);
+        count_row->addWidget(count);
+        count_row->addSpacing(10);
+        count_row->addWidget(contiguous);
         count_row->addStretch(1);
-        count_exp_label->setBuddy(_count_spinBox);
-        stage_glayout->addLayout(count_row, row++, 0);
+        grid->addLayout(count_row, row++, 0);
 
-        // The legend first, where the codes are typed.
-        stage_layout->addWidget(make_legend(_stage_tabWidget));
-        stage_layout->addSpacing(10);
-        stage_layout->addLayout(stage_glayout);
-        stage_layout->addStretch(1);
-
-        QGroupBox *stage_groupBox = new QGroupBox(_stage_tabWidget);
-        stage_groupBox->setContentsMargins(5, 15, 5, 5);
-        stage_groupBox->setFlat(true);
-        stage_groupBox->setStyleSheet("QGroupBox { margin-top: 0px; }");
-        stage_groupBox->setLayout(stage_layout);
-        _stage_groupBox_list.push_back(stage_groupBox);
-
-        // Stages count from 1, as the stage count does.
-        _stage_tabWidget->addTab((QWidget *)stage_groupBox, QString::number(i + 1));
+        auto page_layout = new QVBoxLayout(page);
+        page_layout->setContentsMargins(0, 0, 0, 0);
+        page_layout->addWidget(make_legend(page));
+        page_layout->addSpacing(10);
+        page_layout->addLayout(grid);
+        _stage_page_list.push_back(page);
+        _stage_pages->addWidget(page);
     }
+
+    // The two patterns of the selected stage, by channel; a change goes into
+    // the stage's typed codes, which Start reads.
+    _stage_grid->on_set = [this](int column, int channel, QChar code) {
+        const int stage = _stage_pages->currentIndex();
+        if (stage < 0 || stage >= _value0_lineEdit_list.size())
+            return;
+        PopupLineEdit *low = (column == 0 ? _value0_lineEdit_list : _value1_lineEdit_list).at(stage);
+        PopupLineEdit *high = ext32_field(column == 0 ? _value0_ext32_lineEdit_list : _value1_ext32_lineEdit_list, stage);
+        PopupLineEdit *field = channel >= 16 ? high : low;
+        if (!field)
+            return;
+        trigger::ChannelPattern change;
+        change.insert(channel, code);
+        field->setText(trigger::patch_stage_pattern(field->text(), channel >= 16 ? 16 : 0, change));
+        lineEdit_highlight(field);
+    };
 
     _serial_groupBox = new QGroupBox(_widget);
     _serial_groupBox->setContentsMargins(5, 15, 5, 5);
     // Not flat: the stylesheet themes draw a group box's border either way,
-    // and the System theme needs it for a frame (the stage editor has its
-    // tab pane's).
+    // and the System theme needs it for a frame.
     _serial_groupBox->setFlat(false);
     _serial_groupBox->setStyleSheet("QGroupBox { margin-top: 0px; }");
 
     _serial_start_label = new QLabel(_serial_groupBox);
-    _serial_start_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
-    _serial_start_lineEdit->setFont(font);
-    _fixed_font_widgets.push_back(_serial_start_lineEdit);
-    _serial_start_lineEdit->setValidator(value_validator);
-    _serial_start_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-    _serial_start_lineEdit->setInputMask(mask);
-    _serial_start_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-
+    _serial_start_lineEdit = make_field(_serial_groupBox);
     _serial_stop_label = new QLabel(_serial_groupBox);
-    _serial_stop_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
-    _serial_stop_lineEdit->setFont(font);
-    _fixed_font_widgets.push_back(_serial_stop_lineEdit);
-    _serial_stop_lineEdit->setValidator(value_validator);
-    _serial_stop_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-    _serial_stop_lineEdit->setInputMask(mask);
-    _serial_stop_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-
+    _serial_stop_lineEdit = make_field(_serial_groupBox);
     _serial_edge_label = new QLabel(_serial_groupBox);
-    _serial_edge_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
-    _serial_edge_lineEdit->setFont(font);
-    _fixed_font_widgets.push_back(_serial_edge_lineEdit);
-    _serial_edge_lineEdit->setValidator(value_validator);
-    _serial_edge_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-    _serial_edge_lineEdit->setInputMask(mask);
-    _serial_edge_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    _serial_edge_lineEdit = make_field(_serial_groupBox);
+    _serial_start_ext32_lineEdit = ext32 ? make_field(_serial_groupBox) : nullptr;
+    _serial_stop_ext32_lineEdit = ext32 ? make_field(_serial_groupBox) : nullptr;
+    _serial_edge_ext32_lineEdit = ext32 ? make_field(_serial_groupBox) : nullptr;
 
     _serial_data_label = new QLabel(_serial_groupBox);
     _serial_data_comboBox = new DsComboBox(_serial_groupBox);
-
-    for(int i = 0; i < _cur_ch_num; i++){
+    // "5: SDA": the channel by number and name; the number is its index.
+    _serial_data_comboBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    _serial_data_comboBox->setMinimumContentsLength(5);
+    for (int i = 0; i < _cur_ch_num; i++)
         _serial_data_comboBox->addItem(QString::number(i));
-    }
 
     _serial_value_label = new QLabel(_serial_groupBox);
     _serial_value_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
@@ -1921,106 +3023,70 @@ void TriggerDock::setup_adv_tab()
     _serial_value_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
     _serial_value_lineEdit->setInputMask(mask);
     _serial_value_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    _serial_value_lineEdit->setValidator(new QRegularExpressionValidator(QRegularExpression("[10Xx ]+"), _serial_groupBox));
 
-    QRegularExpression value_rx2("[10Xx ]+");
-    QValidator *value_validator2 = new QRegularExpressionValidator(value_rx2, _stage_tabWidget);
-    _serial_value_lineEdit->setValidator(value_validator2);
-
+    // The value in hex, kept in step with the bits both ways, 0x as on the bus.
     _serial_hex_label = new QLabel(_serial_groupBox);
     _serial_hex_lineEdit = new PopupLineEdit("", _serial_groupBox);
-    _serial_hex_lineEdit->setMaxLength(4);
-    QRegularExpression value_rx_hex("[0-9a-fA-F]+");
-    QValidator *value_validator_hex = new QRegularExpressionValidator(value_rx_hex, _stage_tabWidget);
-    _serial_hex_lineEdit->setValidator(value_validator_hex);
-    _serial_hex_lineEdit->setMaximumWidth(70);
-    _serial_hex_lineEdit->setReadOnly(true);
+    _serial_hex_lineEdit->setMaxLength(6);
+    _serial_hex_lineEdit->setValidator(new QRegularExpressionValidator(
+        QRegularExpression("(0[xX])?[0-9a-fA-F]{0,4}"), _serial_groupBox));
 
-    _serial_hex_checkbox = new QCheckBox();
-    _serial_hex_checkbox->setStyleSheet(CheckBoxGap);
-
-    QHBoxLayout *hex_lay = new QHBoxLayout();
-    hex_lay->setSpacing(5);
-    hex_lay->setContentsMargins(0,0,0,0);
-    QWidget *hex_wid = new QWidget();
-    hex_wid->setLayout(hex_lay);
-    hex_lay->setAlignment(Qt::AlignLeft);
-    hex_lay->addWidget(_serial_hex_lineEdit);
-    hex_lay->addWidget(_serial_hex_checkbox);
-
-    connect(_serial_hex_checkbox, SIGNAL(clicked(bool)), this, SLOT(on_hex_checkbox_click(bool)));
-  
     _serial_bits_comboBox = new DsComboBox(_serial_groupBox);
-
-    for(int i = 1; i <= 16; i++){
+    for (int i = 1; i <= 16; i++)
         _serial_bits_comboBox->addItem(QString::number(i));
-    }
 
-    QVBoxLayout *serial_layout = new QVBoxLayout();
+    // The start, stop and clock conditions by channel, one at a time:
+    // three patterns don't fit side by side.
+    _serial_flag_tabs = new QTabBar(_serial_groupBox);
+    for (int i = 0; i < 3; i++)
+        _serial_flag_tabs->addTab(QString());
+    _serial_flag_tabs->setExpanding(false);
+    _serial_flag_tabs->setDrawBase(false);
+    _serial_grid = new ChannelGrid(_serial_groupBox);
+    connect(_serial_flag_tabs, &QTabBar::currentChanged, this, [this] { refresh_grids(); });
+    _serial_grid->on_set = [this](int, int channel, QChar code) {
+        const int flag = _serial_flag_tabs->currentIndex();
+        PopupLineEdit *low = flag == 0 ? _serial_start_lineEdit : flag == 1 ? _serial_stop_lineEdit : _serial_edge_lineEdit;
+        PopupLineEdit *high = flag == 0 ? _serial_start_ext32_lineEdit : flag == 1 ? _serial_stop_ext32_lineEdit : _serial_edge_ext32_lineEdit;
+        PopupLineEdit *field = channel >= 16 ? high : low;
+        if (!field)
+            return;
+        trigger::ChannelPattern change;
+        change.insert(channel, code);
+        field->setText(trigger::patch_stage_pattern(field->text(), channel >= 16 ? 16 : 0, change));
+        lineEdit_highlight(field);
+    };
+
     QGridLayout *serial_glayout = new QGridLayout();
     serial_glayout->setVerticalSpacing(5);
-
-    // One column, as on the stage page, so the page is as wide as a pattern
-    // field. The three flags form a table: the bit rulers head the column
-    // once (both halves with 32 channels, in the order of each flag's
-    // fields), and each flag's fields sit under its name.
-    auto add_ruler = [&](const char *text) {
-        QLabel *ruler = new QLabel(text, _serial_groupBox);
-        ruler->setFont(font);
-        _fixed_font_widgets.push_back(ruler);
-        serial_glayout->addWidget(ruler, row++, 0, 1, 2);
-    };
-    auto add_flag = [&](QLabel *label, PopupLineEdit *ext32, PopupLineEdit *field) {
+    int row = 0;
+    // The three conditions form a table: the bit rulers head the column
+    // once, each condition's fields under its name.
+    if (ext32)
+        serial_glayout->addWidget(make_ruler("31 --------- 24 23 --------- 16", _serial_groupBox), row++, 0, 1, 2);
+    serial_glayout->addWidget(make_ruler("15 ---------- 8 7 ----------- 0", _serial_groupBox), row++, 0, 1, 2);
+    auto add_flag = [&](QLabel *label, PopupLineEdit *high, PopupLineEdit *low) {
         // A little more room above a name than below it, so it reads with
         // its own fields rather than the ones above.
         if (label != _serial_start_label)
             serial_glayout->addItem(new QSpacerItem(0, 2), row++, 0);
         serial_glayout->addWidget(label, row++, 0, 1, 2);
-        if (ext32)
-            serial_glayout->addWidget(ext32, row++, 0, 1, 2);
-        serial_glayout->addWidget(field, row++, 0, 1, 2);
+        if (high)
+            serial_glayout->addWidget(high, row++, 0, 1, 2);
+        serial_glayout->addWidget(low, row++, 0, 1, 2);
     };
-
-    row = 0;
-    if (_cur_ch_num == 32) {
-        _serial_start_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
-        _serial_start_ext32_lineEdit->setFont(font);
-        _fixed_font_widgets.push_back(_serial_start_ext32_lineEdit);
-        _serial_start_ext32_lineEdit->setValidator(value_validator);
-        _serial_start_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-        _serial_start_ext32_lineEdit->setInputMask(mask);
-        _serial_start_ext32_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-
-        _serial_stop_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
-        _serial_stop_ext32_lineEdit->setFont(font);
-        _fixed_font_widgets.push_back(_serial_stop_ext32_lineEdit);
-        _serial_stop_ext32_lineEdit->setValidator(value_validator);
-        _serial_stop_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-        _serial_stop_ext32_lineEdit->setInputMask(mask);
-        _serial_stop_ext32_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-
-        _serial_edge_ext32_lineEdit = new PopupLineEdit("X X X X X X X X X X X X X X X X", _serial_groupBox);
-        _serial_edge_ext32_lineEdit->setFont(font);
-        _fixed_font_widgets.push_back(_serial_edge_ext32_lineEdit);
-        _serial_edge_ext32_lineEdit->setValidator(value_validator);
-        _serial_edge_ext32_lineEdit->setMaxLength(TriggerProbes * 2 - 1);
-        _serial_edge_ext32_lineEdit->setInputMask(mask);
-        _serial_edge_ext32_lineEdit->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-
-        connect(_serial_start_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-        connect(_serial_stop_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-        connect(_serial_edge_ext32_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-    }
-    const bool ext32 = _cur_ch_num == 32;
-    if (ext32)
-        add_ruler("31 --------- 24 23 --------- 16");
-    add_ruler("15 ---------- 8 7 ----------- 0");
-    add_flag(_serial_start_label, ext32 ? _serial_start_ext32_lineEdit : nullptr, _serial_start_lineEdit);
-    add_flag(_serial_stop_label, ext32 ? _serial_stop_ext32_lineEdit : nullptr, _serial_stop_lineEdit);
-    add_flag(_serial_edge_label, ext32 ? _serial_edge_ext32_lineEdit : nullptr, _serial_edge_lineEdit);
+    add_flag(_serial_start_label, _serial_start_ext32_lineEdit, _serial_start_lineEdit);
+    add_flag(_serial_stop_label, _serial_stop_ext32_lineEdit, _serial_stop_lineEdit);
+    add_flag(_serial_edge_label, _serial_edge_ext32_lineEdit, _serial_edge_lineEdit);
+    serial_glayout->addItem(new QSpacerItem(0, 8), row++, 0);
+    serial_glayout->addWidget(_serial_flag_tabs, row++, 0, 1, 2, Qt::AlignLeft);
+    serial_glayout->addWidget(_serial_grid, row++, 0, 1, 2);
     serial_glayout->addItem(new QSpacerItem(0, 10), row++, 0);
 
     _serial_data_label->setBuddy(_serial_data_comboBox);
     _serial_value_label->setBuddy(_serial_value_lineEdit);
+    _serial_hex_label->setBuddy(_serial_hex_lineEdit);
     _data_bits_label = new QLabel(_serial_groupBox);
     _data_bits_label->setBuddy(_serial_bits_comboBox);
     // The data channel and its width on one row.
@@ -2034,20 +3100,22 @@ void TriggerDock::setup_adv_tab()
     serial_glayout->addLayout(data_row, row++, 0, 1, 2);
     serial_glayout->addWidget(_serial_value_label, row++, 0, 1, 2);
     serial_glayout->addWidget(_serial_value_lineEdit, row++, 0, 1, 2);
-    serial_glayout->addWidget(_serial_hex_label, row, 0);
-    serial_glayout->addWidget(hex_wid, row++, 1);
+    auto hex_row = new QHBoxLayout();
+    hex_row->setSpacing(5);
+    hex_row->addWidget(_serial_hex_label);
+    hex_row->addWidget(_serial_hex_lineEdit);
+    hex_row->addStretch(1);
+    serial_glayout->addLayout(hex_row, row++, 0, 1, 2);
     serial_glayout->setColumnStretch(1, 1);
 
+    QVBoxLayout *serial_layout = new QVBoxLayout();
     serial_layout->addWidget(make_legend(_serial_groupBox));
     serial_layout->addSpacing(10);
     serial_layout->addLayout(serial_glayout);
     serial_layout->addStretch(1);
+    _serial_groupBox->setLayout(serial_layout);
 
-    _serial_groupBox->setLayout(serial_layout); 
-
-    // Tab through the page as it reads: the upper-half fields and the bit
-    // count are created after the rest.
-    // (The upper-half pointers are only set with 32 channels.)
+    // Tab through the page as it reads.
     QList<QWidget *> serial_order;
     if (ext32)
         serial_order << _serial_start_ext32_lineEdit << _serial_start_lineEdit
@@ -2055,31 +3123,57 @@ void TriggerDock::setup_adv_tab()
                      << _serial_edge_ext32_lineEdit << _serial_edge_lineEdit;
     else
         serial_order << _serial_start_lineEdit << _serial_stop_lineEdit << _serial_edge_lineEdit;
-    serial_order << _serial_data_comboBox << _serial_bits_comboBox << _serial_value_lineEdit
-                 << _serial_hex_lineEdit << _serial_hex_checkbox;
+    serial_order << _serial_flag_tabs;
     for (int i = 1; i < serial_order.size(); i++)
         QWidget::setTabOrder(serial_order.at(i - 1), serial_order.at(i));
 
-    connect(_serial_start_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-    connect(_serial_stop_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-    connect(_serial_edge_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-    connect(_serial_value_lineEdit, SIGNAL(editingFinished()), this, SLOT(value_changed()));
-
-    connect(_serial_value_lineEdit, SIGNAL(textChanged(const QString&)), 
+    connect(_serial_value_lineEdit, &QLineEdit::editingFinished, this, [this] {
+        normalize_serial_value();
+        lineEdit_highlight(_serial_value_lineEdit);
+    });
+    connect(_serial_value_lineEdit, SIGNAL(textChanged(const QString&)),
                 this, SLOT(on_serial_value_changed(const QString&)));
-
-    connect(_serial_hex_lineEdit, SIGNAL(editingFinished()), 
+    connect(_serial_value_lineEdit, &QLineEdit::textChanged, this, [this] { update_summary(); });
+    connect(_serial_hex_lineEdit, SIGNAL(editingFinished()),
                 this, SLOT(on_serial_hex_changed()));
+    // While typing too, so Start never arms a value the field doesn't show.
+    connect(_serial_hex_lineEdit, &QLineEdit::textEdited, this, [this] { apply_serial_hex(false); });
+    connect(_serial_data_comboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { update_summary(); });
+    connect(_serial_bits_comboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
+        normalize_serial_value();
+        on_serial_value_changed(_serial_value_lineEdit->text());
+        update_summary();
+    });
 
     // In AdvPage order. A rebuild (another channel count) keeps the page and
-    // the stage tabs the trigger type and stage count call for.
-    _adv_pages->addWidget(_stage_tabWidget);
+    // the stage the trigger type and stage count call for.
+    _adv_pages->addWidget(_stage_box);
     _adv_pages->addWidget(_serial_groupBox);
     _adv_pages->setCurrentIndex(_serial_radioButton->isChecked() ? SerialPage : StagePage);
-    update_stage_tabs();
+    update_grid_rows();
+    select_stage(0);
     update_tab_order();
+    guard_wheel();
 
     UpdateFont();
+    highlight_fields();
+}
+
+void TriggerDock::guard_wheel()
+{
+    // A property marks them rather than a set of pointers here, which had
+    // to drop a widget when it was destroyed: at exit that ran while Qt
+    // deleted the children after the dock's own members were gone.
+    for (QWidget *w : _widget->findChildren<QWidget *>()) {
+        if ((qobject_cast<QComboBox *>(w) || qobject_cast<KeyLineEdit *>(w) || qobject_cast<QSlider *>(w)) &&
+            !w->property(WheelGuardProperty).toBool()) {
+            w->installEventFilter(this);
+            // Clicked or tabbed to, not focused by the wheel.
+            if (w->focusPolicy() == Qt::WheelFocus)
+                w->setFocusPolicy(Qt::StrongFocus);
+            w->setProperty(WheelGuardProperty, true);
+        }
+    }
 }
 
 void TriggerDock::update_tab_order()
@@ -2089,36 +3183,94 @@ void TriggerDock::update_tab_order()
     // each stage the logic and the counter before the patterns. (The serial
     // page sets its own order.)
     QList<QWidget *> order;
-    order << stages_comboBox;
+    order << _stage_list;
     if (_bus_group)
         order << _bus_combo << _bus_pattern_combo << _bus_value << _bus_apply << _bus_clear;
-    order << _stage_tabWidget;
     for (int i = 0; i < _value0_lineEdit_list.size(); i++) {
+        order << _inv0_comboBox_list.at(i);
         if (auto high = ext32_field(_value0_ext32_lineEdit_list, i))
             order << high;
-        order << _value0_lineEdit_list.at(i) << _inv0_comboBox_list.at(i) << _logic_comboBox_list.at(i);
+        order << _value0_lineEdit_list.at(i) << _logic_comboBox_list.at(i) << _inv1_comboBox_list.at(i);
         if (auto high = ext32_field(_value1_ext32_lineEdit_list, i))
             order << high;
-        order << _value1_lineEdit_list.at(i) << _inv1_comboBox_list.at(i)
-              << _contiguous_checkbox_list.at(i) << _count_spinBox_list.at(i);
+        order << _value1_lineEdit_list.at(i) << _count_spinBox_list.at(i) << _contiguous_checkbox_list.at(i);
     }
+    // One stop for each grid: only its current cell takes Tab.
+    if (_stage_grid)
+        order << _stage_grid->cells();
     for (int i = 1; i < order.size(); i++)
         QWidget::setTabOrder(order.at(i - 1), order.at(i));
+    // The serial page: its conditions' fields (setup_adv_tab()), the switch,
+    // the grid, then the data settings.
+    if (_serial_grid) {
+        QList<QWidget *> serial;
+        serial << _serial_flag_tabs << _serial_grid->cells() << _serial_data_comboBox
+               << _serial_bits_comboBox << _serial_value_lineEdit << _serial_hex_lineEdit;
+        for (int i = 1; i < serial.size(); i++)
+            QWidget::setTabOrder(serial.at(i - 1), serial.at(i));
+    }
 }
 
 void TriggerDock::lineEdit_highlight(PopupLineEdit *dst) {
     if (dst == NULL)
         return;
 
+    // The conditions in the field's own text colour and the don't-care X's
+    // dimmed (65 %, 4.5:1 on the light themes' fields), so the conditions
+    // stand out. (They used to be red,
+    // which here means an error, and too faint on dark fields.) The window
+    // text colour: the themes' stylesheets don't put a field's text and
+    // background colours into its palette.
+    QColor dim = _widget->palette().color(QPalette::WindowText);
+    dim.setAlphaF(0.65);
     QTextCharFormat fmt;
-    fmt.setForeground(view::View::Red);
+    fmt.setForeground(dim);
     QList<QInputMethodEvent::Attribute> attributes;
     for (int i = 0; i < dst->text().size(); i++) {
-        if (dst->text().at(i) != 'X' && dst->text().at(i) != ' ')
+        if (dst->text().at(i).toUpper() == QLatin1Char('X'))
             attributes.append(QInputMethodEvent::Attribute(QInputMethodEvent::TextFormat, i-dst->cursorPosition(), 1, fmt));
     }
     QInputMethodEvent event(QString(), attributes);
     QCoreApplication::sendEvent(dst, &event);
+}
+
+void TriggerDock::align_rulers()
+{
+    // A bit ruler's text starts where a pattern field's text does: after the
+    // field's frame, padding and Qt's 2px margin, which differ by style (the
+    // System theme's fields start about 8px further in).
+    PopupLineEdit *field = nullptr;
+    for (auto w : _fixed_font_widgets) {
+        if ((field = qobject_cast<PopupLineEdit *>(w)))
+            break;
+    }
+    if (!field)
+        return;
+    field->ensurePolished();
+    QStyleOptionFrame option;
+    option.initFrom(field);
+    option.rect = QRect(QPoint(0, 0), field->sizeHint());
+    option.lineWidth = field->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &option, field);
+    const int text_x = field->style()->subElementRect(QStyle::SE_LineEditContents, &option, field).left() +
+                       field->textMargins().left() + 2;
+    for (auto w : _fixed_font_widgets) {
+        auto ruler = qobject_cast<QLabel *>(w);
+        if (!ruler)
+            continue;
+        ruler->ensurePolished();
+        ruler->setIndent(std::max(0, text_x - ruler->contentsRect().left() - ruler->margin()));
+    }
+}
+
+void TriggerDock::highlight_fields()
+{
+    // Every pattern field, in the current theme's colours.
+    for (auto w : _fixed_font_widgets) {
+        if (auto field = qobject_cast<PopupLineEdit *>(w)) {
+            field->ensurePolished();
+            lineEdit_highlight(field);
+        }
+    }
 }
 
 void TriggerDock::try_commit_trigger()
@@ -2144,70 +3296,57 @@ void TriggerDock::try_commit_trigger()
     }
 }
 
-void TriggerDock::on_hex_checkbox_click(bool ck)
-{
-   _serial_hex_lineEdit->setReadOnly(!ck);
-   if (ck){
-       _serial_hex_lineEdit->setFocus();
-   }
-}
-
 void TriggerDock::on_serial_value_changed(const QString &v)
 {
     if (_is_serial_val_setting)
         return;
-
-    QString s(v);
-    s = s.replace(" ", "").toLower();
-    _serial_hex_lineEdit->setText("");
-
-    if (s != "" && s.indexOf("x") == -1)
-    { 
-        char *buf = s.toLocal8Bit().data();
-        int len = s.length();
-        unsigned long val = 0;
-
-        if (len == 16)
-        {
-            for (int i=0; i<len; i++)
-            { 
-                if (*(buf+i) == '1'){
-                    val += 1 << (len - i - 1);
-                }
-            }
-
-            char tmp[10];
-            sprintf(tmp, "%02lX", val);
-            _serial_hex_lineEdit->setText(QString(tmp));
-        }       
-    }
+    // The hex field shows the last Data bits positions while they are all
+    // levels, and "Mixed" otherwise.
+    const int bits = std::max(1, _serial_bits_comboBox->currentText().toInt());
+    const QString used = QString(v).remove(QLatin1Char(' ')).toUpper().right(bits);
+    bool ok = !used.isEmpty() && !used.contains(QLatin1Char('X'));
+    const quint64 value = ok ? used.toULongLong(&ok, 2) : 0;
+    _serial_hex_lineEdit->setPlaceholderText(used.count(QLatin1Char('X')) == used.size() ?
+        bus_text("IDS_DLG_BUS_DONT_CARE", "Don't care") : bus_text("IDS_DLG_BUS_CUSTOM", "Mixed"));
+    // Typing in the hex field doesn't come here (apply_serial_hex), so this
+    // only reformats it: after Enter, or when the value changed elsewhere.
+    const QSignalBlocker blocker(_serial_hex_lineEdit);
+    _serial_hex_lineEdit->setText(ok ? bus_hex(value, bits) : QString());
 }
 
 void TriggerDock::on_serial_hex_changed()
 {
+    apply_serial_hex(true);
+}
+
+void TriggerDock::apply_serial_hex(bool finished)
+{
     if (_is_serial_val_setting)
         return;
-    
-    _is_serial_val_setting = true;
-
-    QString s = _serial_hex_lineEdit->text();
-    _serial_hex_lineEdit->setText(s.toUpper());
-
-    if (s.length() <= 4)
-    {
-        while (s.length() < 4){
-            s = "0" + s;
-        }
-        
-        const char *str = s.toLocal8Bit().data();
-        char *endptr = NULL;
-        unsigned long val = strtoul(str, &endptr, 16);
-        char buffer[18];
-        AnnotationResTable::decimalToBinString(val, 16, buffer, sizeof(buffer));
-        _serial_value_lineEdit->setText(QString(buffer));
+    QString digits = _serial_hex_lineEdit->text().trimmed();
+    if (digits.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive))
+        digits = digits.mid(2);
+    const int bits = std::max(1, _serial_bits_comboBox->currentText().toInt());
+    bool ok = false;
+    const quint64 value = digits.toULongLong(&ok, 16);
+    // An empty field, or more bits than Data bits, leaves the value as it is
+    // (and, once done, the field shows the value again).
+    if (!ok || (bits < 64 && (value >> bits) != 0)) {
+        if (finished)
+            on_serial_value_changed(_serial_value_lineEdit->text());
+        return;
     }
-
+    // The last Data bits positions take the value, the first bit read first.
+    QStringList positions;
+    for (int bit = TriggerProbes - 1; bit >= 0; bit--)
+        positions << (bit < bits ? QString::number((value >> bit) & 1) : QStringLiteral("X"));
+    _is_serial_val_setting = true;
+    _serial_value_lineEdit->setText(positions.join(QLatin1Char(' ')));
+    lineEdit_highlight(_serial_value_lineEdit);
     _is_serial_val_setting = false;
+    if (finished)
+        on_serial_value_changed(_serial_value_lineEdit->text());
+    update_summary();
 }
 
 //------------------------------------------------------------- control interface
@@ -2282,7 +3421,7 @@ TriggerDock::ControlTrigger TriggerDock::control_trigger() const
     t.serial.start = read_pattern(_serial_start_lineEdit, ext32 ? _serial_start_ext32_lineEdit : nullptr);
     t.serial.stop = read_pattern(_serial_stop_lineEdit, ext32 ? _serial_stop_ext32_lineEdit : nullptr);
     t.serial.clock = read_pattern(_serial_edge_lineEdit, ext32 ? _serial_edge_ext32_lineEdit : nullptr);
-    t.serial.channel = _serial_data_comboBox->currentText().toInt();
+    t.serial.channel = _serial_data_comboBox->currentIndex();
     t.serial.bits = _serial_bits_comboBox->currentText().toInt();
     t.serial.value = _serial_value_lineEdit->text().remove(QLatin1Char(' ')).toUpper();
 
@@ -2292,6 +3431,7 @@ TriggerDock::ControlTrigger TriggerDock::control_trigger() const
 void TriggerDock::control_changed()
 {
     update_bus_editor();
+    update_summary();
     emit trigger_changed();
 }
 
@@ -2409,14 +3549,15 @@ void TriggerDock::UpdateTheme()
 
 void TriggerDock::UpdateFont()
 {
+    // The contents at the Font size, the dock's title one point larger, as
+    // in the other docks (the whole dock used to be one point larger).
     QFont font = this->font();
     font.setPointSizeF(AppConfig::Instance().appOptions.fontSize);
-    font.setPointSizeF(font.pointSizeF() + 1);
-    this->parentWidget()->setFont(font);
-    
+    QFont title = font;
+    title.setPointSizeF(font.pointSizeF() + 1);
+    this->parentWidget()->setFont(title);
+    this->setFont(font);
     _adv_pages->setFont(font);
-    _adv_pages->widget(0)->setFont(font);
-    _adv_pages->widget(1)->setFont(font);
 
     // The patterns and their bit rulers share one fixed-width font, so the
     // rulers' numbers stand over their bits. The family is set
@@ -2450,6 +3591,9 @@ void TriggerDock::UpdateFont()
     }
 
     _serial_hex_lineEdit->setFixedHeight(lineH);
+    align_rulers();
+    // Room for a 16-bit value with its 0x.
+    _serial_hex_lineEdit->setFixedWidth(_serial_hex_lineEdit->fontMetrics().horizontalAdvance(QStringLiteral("0xFFFF")) + 20);
 
     // The serial page takes the height its one-column layout needs (it used
     // to be a fixed estimate).

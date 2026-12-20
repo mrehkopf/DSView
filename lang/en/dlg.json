@@ -29,7 +29,7 @@
     },
     {
         "id": "IDS_DLG_TRIGGER_DOCK_TITLE",
-        "text": "Trigger Setting"
+        "text": "Trigger settings"
     },
     {
         "id": "IDS_DLG_PROTOCOL_DOCK_TITLE",
@@ -505,51 +505,43 @@
     },
     {
         "id": "IDS_DLG_SIMPLE_TRIGGER",
-        "text": "Simple Trigger"
+        "text": "Simple trigger"
     },
     {
         "id": "IDS_DLG_ADVANCED_TRIGGER",
-        "text": "Advanced Trigger"
-    },
-    {
-        "id": "IDS_DLG_TOTAL_TRIGGER_STAGES",
-        "text": "Total Trigger Stages: "
+        "text": "Advanced trigger"
     },
     {
         "id": "IDS_DLG_START_FLAG",
-        "text": "Start Flag: "
+        "text": "Start condition:"
     },
     {
         "id": "IDS_DLG_STOP_FLAG",
-        "text": "Stop Flag: "
+        "text": "Stop condition:"
     },
     {
         "id": "IDS_DLG_CLOCK_FLAG",
-        "text": "Clock Flag: "
+        "text": "Clock edge:"
     },
     {
         "id": "IDS_DLG_DATA_CHANNEL",
-        "text": "Data Channel: "
+        "text": "Data channel:"
     },
     {
         "id": "IDS_DLG_DATA_VALUE",
-        "text": "Data Value: "
+        "text": "Data value:"
     },
     {
         "id": "IDS_DLG_SERIAL_TRIGGER",
-        "text": "Serial Trigger"
-    },
-    {
-        "id": "IDS_DLG_STAGE_TRIGGER",
-        "text": "Stage Trigger"
+        "text": "Serial trigger"
     },
     {
         "id": "IDS_DLG_SERIAL_NOTE_LABEL",
-        "text": "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising/Falling edge"
+        "text": "X: Don't care\n0: Low level\n1: High level\nR: Rising edge\nF: Falling edge\nC: Rising or falling edge"
     },
     {
         "id": "IDS_DLG_DATA_BITS",
-        "text": "Data Bits: "
+        "text": "Data bits:"
     },
     {
         "id": "IDS_DLG_INV",
@@ -561,11 +553,223 @@
     },
     {
         "id": "IDS_DLG_COUNTER_LABEL",
-        "text": "Counter: "
+        "text": "Counter:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_LABEL",
+        "text": "Trigger position:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_WHILE",
+        "text": "%1 while %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_BUS",
+        "text": "%1 = %2"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ANY",
+        "text": "any sample"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NOT",
+        "text": "anything but (%1)"
+    },
+    {
+        "id": "IDS_DLG_TRIG_BOTH",
+        "text": "(%1) and (%2)"
+    },
+    {
+        "id": "IDS_DLG_TRIG_EITHER",
+        "text": "(%1) or (%2)"
+    },
+    {
+        "id": "IDS_DLG_TRIG_TIMES",
+        "text": "%1, %2 times"
+    },
+    {
+        "id": "IDS_DLG_TRIG_IN_A_ROW",
+        "text": "%1, for %2 samples in a row"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGE",
+        "text": "Stage %1 waits for %2."
+    },
+    {
+        "id": "IDS_DLG_TRIG_THEN",
+        "text": "Then the trigger fires."
+    },
+    {
+        "id": "IDS_DLG_SER_READ",
+        "text": "Reads %1 on each %2."
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH_ANY",
+        "text": "Triggers on any value read: the data value is all don't care."
+    },
+    {
+        "id": "IDS_DLG_TRIG_COPY_SIMPLE",
+        "text": "Copy simple trigger to stage 1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_COPY_SIMPLE_HELP",
+        "text": "Replaces stage 1's pattern 1 with the simple trigger's conditions, set beside the channel names."
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER",
+        "text": "no sample: Pattern %1 is set to “%2” but has no conditions"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_BOTH",
+        "text": "no sample: both patterns are set to “%1” but have no conditions"
+    },
+    {
+        "id": "IDS_DLG_TRIG_NEVER_FIRES",
+        "text": "The trigger never fires: stage %1 can't match any sample."
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGES_LIST",
+        "text": "Stages:"
+    },
+    {
+        "id": "IDS_DLG_TRIG_ADD_STAGE",
+        "text": "Add a stage after stage %1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_REMOVE_STAGE",
+        "text": "Remove stage %1"
+    },
+    {
+        "id": "IDS_DLG_TRIG_STAGE_KEYS",
+        "text": "Insert adds a stage after the selected one, Delete removes it."
+    },
+    {
+        "id": "IDS_DLG_BUS_ADD_DECODER",
+        "text": "Add a Parallel decoder..."
+    },
+    {
+        "id": "IDS_DLG_TRIG_NONE_HINT",
+        "text": "Set conditions with the buttons beside each channel name."
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_HELP",
+        "text": "Share of the capture recorded before the trigger."
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_TIME",
+        "text": "%1 % is %2 before the trigger."
+    },
+    {
+        "id": "IDS_DLG_TRIG_POSITION_CAP",
+        "text": "At this sample rate and duration the device's memory allows at most %1 %."
+    },
+    {
+        "id": "IDS_DLG_TRIG_UNDO",
+        "text": "Undo"
+    },
+    {
+        "id": "IDS_DLG_TRIG_UNDO_HELP",
+        "text": "Put back the trigger conditions Clear all removed."
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_LOOP",
+        "text": "The trigger can't be set in loop mode."
+    },
+    {
+        "id": "IDS_DLG_TRIGGER_BUSY",
+        "text": "The trigger can't be changed while a capture runs."
+    },
+    {
+        "id": "IDS_DLG_HEADER_CHANNEL",
+        "text": "%1, trigger: %2"
+    },
+    {
+        "id": "IDS_DLG_HEADER_CHANNEL_NO_TRIGGER",
+        "text": "%1, can't trigger"
+    },
+    {
+        "id": "IDS_DLG_HEADER_NO_TRIGGER",
+        "text": "Only A1, the master analyzer, can trigger."
+    },
+    {
+        "id": "IDS_DLG_ACC_CONTIGUOUS",
+        "text": "matches in a row"
+    },
+    {
+        "id": "IDS_DLG_TRIG_MATCHES",
+        "text": "matches"
+    },
+    {
+        "id": "IDS_DLG_TRIG_DIFFERS",
+        "text": "doesn't match"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_START",
+        "text": "Start"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_STOP",
+        "text": "Stop"
+    },
+    {
+        "id": "IDS_DLG_SER_TAB_CLOCK",
+        "text": "Clock"
+    },
+    {
+        "id": "IDS_DLG_ACC_CELL",
+        "text": "%1, %2: %3"
+    },
+    {
+        "id": "IDS_DLG_ACC_CELL1",
+        "text": "%1: %2"
+    },
+    {
+        "id": "IDS_DLG_SER_READ_EVERY",
+        "text": "Reads %1 on every sample."
+    },
+    {
+        "id": "IDS_DLG_SER_AFTER_EVERY",
+        "text": "After %1, reads %2 on every sample."
+    },
+    {
+        "id": "IDS_DLG_SER_AFTER",
+        "text": "After %1, reads %2 on each %3."
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH",
+        "text": "Triggers when the last %1 bits read are %2."
+    },
+    {
+        "id": "IDS_DLG_SER_MATCH_ONE",
+        "text": "Triggers when the last bit read is %1."
+    },
+    {
+        "id": "IDS_DLG_SER_STOP",
+        "text": "Clears the bits read on %1."
+    },
+    {
+        "id": "IDS_DLG_BUS_APPLIED",
+        "text": "Bus channels set to %1."
+    },
+    {
+        "id": "IDS_DLG_BUS_BITS_ON",
+        "text": "%1 on A%2"
+    },
+    {
+        "id": "IDS_DLG_BUS_UNMAPPED_BIT",
+        "text": "D%1 isn't assigned in the decoder, so it must be 0."
+    },
+    {
+        "id": "IDS_DLG_BUS_UNAVAILABLE_CH",
+        "text": "D%1 is on channel %2, which is disabled or unavailable in the current device mode."
+    },
+    {
+        "id": "IDS_DLG_BUS_CONFLICT_CH",
+        "text": "D%1 and D%2 are both on channel %3 but need different levels."
     },
     {
         "id": "IDS_DLG_CONTIGUOUS",
-        "text": "Contiguous"
+        "text": "in a row"
     },
     {
         "id": "IDS_DLG_STAGE",
@@ -788,10 +992,6 @@
         "text": "Hex:"
     },
     {
-        "id": "IDS_DLG_SERIAL_INPUT_AS_HEX",
-        "text": "Input in hex format"
-    },
-    {
         "id": "IDS_DLG_USE_ABORT_DATA_REPEAT",
         "text": "Update latest data for repeat mode stop"
     },
@@ -965,11 +1165,11 @@
     },
     {
         "id": "IDS_DLG_BUS_PATTERN0",
-        "text": "Pattern 0"
+        "text": "Pattern 1"
     },
     {
         "id": "IDS_DLG_BUS_PATTERN1",
-        "text": "Pattern 1"
+        "text": "Pattern 2"
     },
     {
         "id": "IDS_DLG_BUS_NAME",
@@ -1001,7 +1201,7 @@
     },
     {
         "id": "IDS_DLG_BUS_PARTIAL",
-        "text": "Only the master analyzer can trigger, so the trigger ignores %1 and fires regardless of their levels. The hex value shows 0 for ignored bits."
+        "text": "Only A1, the master analyzer, can trigger, so the trigger ignores %1 and fires regardless of their levels. The hex value shows 0 for ignored bits."
     },
     {
         "id": "IDS_DLG_BUS_NO_TRIGGER",
@@ -1025,7 +1225,7 @@
     },
     {
         "id": "IDS_DLG_BUS_CUSTOM",
-        "text": "Custom"
+        "text": "Mixed"
     },
     {
         "id": "IDS_DLG_BUS_CONFIGURE",
@@ -1057,7 +1257,7 @@
     },
     {
         "id": "IDS_DLG_BUS_CLEAR",
-        "text": "Clear"
+        "text": "Don't care"
     },
     {
         "id": "IDS_DLG_BUS_CLEAR_HELP",
@@ -1765,11 +1965,11 @@
     },
     {
         "id": "IDS_DLG_HEADER_KEYS",
-        "text": "Up and Down choose a channel. Set its trigger with R (rising edge), F (falling edge), 1 (high), 0 (low) or C (rising or falling edge); X clears it."
+        "text": "Up and Down choose a channel. Set its trigger with R (rising edge), 1 (high), F (falling edge), 0 (low) or C (rising or falling edge); X clears it."
     },
     {
         "id": "IDS_DLG_MATCH_HELP",
-        "text": "==: the pattern matches when the channels show it. !=: when they don't."
+        "text": "Matches: the pattern matches when the channels show it. Doesn't match: when they don't."
     },
     {
         "id": "IDS_DLG_LOGIC_HELP",
