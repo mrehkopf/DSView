@@ -101,9 +101,32 @@ On macOS, open the disk image and drag DSView to Applications. The app runs on
 Apple Silicon Macs with macOS 15 (Sequoia) or later and needs nothing else
 installed.
 
-DSView is not signed with an Apple Developer ID, which takes a paid Apple
-membership, so macOS won't open a downloaded copy until you allow it. The app is
-built from this repository's source by its GitHub Actions workflow. To allow it:
+With [Homebrew](https://brew.sh), you can install DSView from its tap instead.
+Homebrew builds it on your Mac, which takes a few minutes, and macOS doesn't ask
+you to allow it on first start. See
+[mrehkopf/homebrew-dsview](https://github.com/mrehkopf/homebrew-dsview) for
+details.
+
+```sh
+brew install mrehkopf/dsview/dsview
+```
+
+To have it in Applications, link it there. If the disk image's DSView.app is in
+Applications, delete it first.
+
+```sh
+ln -sfn "$(brew --prefix)/opt/dsview/DSView.app" /Applications/DSView.app
+```
+
+The link keeps pointing at the current version after `brew upgrade`, and Finder
+and the Dock open it, but Spotlight may not list it. A copy
+(`cp -R "$(brew --prefix)/opt/dsview/DSView.app" /Applications/`) shows up in
+Spotlight too, but has to be made again after each upgrade.
+
+The disk image's DSView is not signed with an Apple Developer ID, which takes a
+paid Apple membership, so macOS won't open a downloaded copy until you allow it.
+The app is built from this repository's source by its GitHub Actions workflow.
+To allow it:
 
 1. Open DSView from Applications. macOS says it could not verify that DSView is
    free of malware and doesn't open it. Close the message without deleting the
@@ -125,7 +148,8 @@ If macOS says instead that DSView "is damaged and can't be opened", the
 download is incomplete or was changed. Download it again.
 
 `dsview-ctl` is inside the app, at
-`/Applications/DSView.app/Contents/MacOS/dsview-ctl`.
+`/Applications/DSView.app/Contents/MacOS/dsview-ctl`. Homebrew puts it on the
+`PATH`.
 
 # Building
 
