@@ -323,6 +323,19 @@ void MainFrame::resizeEvent(QResizeEvent *event)
     _layout->update();
 }
 
+// Quit on Ctrl-C or SIGTERM: the normal exit path, but without "Save captured
+// data?", and also from under an open dialog.
+void MainFrame::QuitWithoutAsking()
+{
+    // MainWindow keeps its IControlHost methods private.
+    control::IControlHost *host = _mainWindow;
+    host->control_quit();
+
+    // Closing the main window doesn't end the application while a dialog is
+    // still open. This leaves the dialog's event loop too.
+    QCoreApplication::quit();
+}
+
 void MainFrame::closeEvent(QCloseEvent *event)
 { 
     writeSettings();

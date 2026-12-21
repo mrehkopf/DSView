@@ -46,15 +46,21 @@
 #include <csignal>
 #include <QTimer>
 
-// A headless DSView has no window to close; let Ctrl-C and SIGTERM take the
-// normal exit path, which saves the device profile and releases the device.
-// A second signal falls back to the default action.
+// Ctrl-C and SIGTERM take the normal exit path, which saves the device profile
+// and releases the device, without asking whether to save the capture.
+// DSView needs a handler of its own for that: decoders that import Python's
+// signal module (arm_etmv3 and arm_itm do, through subprocess) make Python
+// take over a SIGINT still at its default, and nothing ever reads Python's
+// flag, so Ctrl-C did nothing at all.
+// A second signal ends the process at once, in case the first got stuck.
 static volatile sig_atomic_t quit_signal = 0;
 
 static void on_quit_signal(int sig)
 {
-	if (quit_signal)
+	if (quit_signal){
 		std::signal(sig, SIG_DFL);
+		std::raise(sig);
+	}
 	quit_signal = 1;
 }
 #endif 
@@ -319,18 +325,17 @@ bool bHighScale = true;
 		w.ShowFormInit();  
 
 #ifndef _WIN32
-		if (pv::control::ControlMode::IsHeadless()){
-			std::signal(SIGINT, on_quit_signal);
-			std::signal(SIGTERM, on_quit_signal);
-			QTimer *quit_poll = new QTimer(&w);
-			QObject::connect(quit_poll, &QTimer::timeout, &w, [&w](){
-				if (quit_signal == 1){
-					quit_signal = 2;
-					w.close();
-				}
-			});
-			quit_poll->start(200);
-		}
+		// After the decoders are loaded, so this replaces Python's handler.
+		std::signal(SIGINT, on_quit_signal);
+		std::signal(SIGTERM, on_quit_signal);
+		QTimer *quit_poll = new QTimer(&w);
+		QObject::connect(quit_poll, &QTimer::timeout, &w, [&w](){
+			if (quit_signal == 1){
+				quit_signal = 2;
+				w.QuitWithoutAsking();
+			}
+		});
+		quit_poll->start(200);
 #endif
 
 		if (!pv::control::ControlMode::IsNonInteractive())

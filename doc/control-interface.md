@@ -39,7 +39,10 @@ time.
 
 To stop a headless DSView, run `dsview-ctl quit` or send it Ctrl-C or SIGTERM.
 These take the normal exit path, which saves the device profile and releases the
-analyzer. A headless DSView doesn't save the window layout. `quit` doesn't ask
+analyzer. Ctrl-C and SIGTERM do the same for a DSView with a window (Linux and
+macOS), without asking whether to save the captured data. With or without a
+window, a second Ctrl-C or SIGTERM ends DSView at once, without saving anything.
+A headless DSView doesn't save the window layout. `quit` doesn't ask
 to save captured data, even when DSView has a window. If you need the data, save
 it with `export` first.
 

@@ -105,6 +105,7 @@ public:
 
     void ShowFormInit();
     void ShowHelpDocAsync();
+    void QuitWithoutAsking();
   
     bool IsMaxsized();
     bool IsNormalsized();
